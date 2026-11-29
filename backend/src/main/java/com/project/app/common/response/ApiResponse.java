@@ -16,6 +16,10 @@ import java.time.LocalDateTime;
 public class ApiResponse<T> {
 
     private boolean success;
+
+    /** Mã lỗi chuẩn (VD: INVALID_CREDENTIALS). Chỉ có khi success = false. */
+    private String errorCode;
+
     private String message;
     private T data;
 
@@ -51,6 +55,16 @@ public class ApiResponse<T> {
     public static <T> ApiResponse<T> error(String message, T data) {
         return ApiResponse.<T>builder()
                 .success(false)
+                .message(message)
+                .data(data)
+                .timestamp(LocalDateTime.now())
+                .build();
+    }
+
+    public static <T> ApiResponse<T> error(String errorCode, String message, T data) {
+        return ApiResponse.<T>builder()
+                .success(false)
+                .errorCode(errorCode)
                 .message(message)
                 .data(data)
                 .timestamp(LocalDateTime.now())
