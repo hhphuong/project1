@@ -29,6 +29,6 @@ public class Department extends BaseEntity {
     @Column(name = "department_name", nullable = false, length = 50)
     private String departmentName;
 
-    @Column(name = "department_code", nullable = false, length = 20, unique = true)
+    @Column(name = "department_code", nullable = false, unique = true, length = 20)
     private String departmentCode;
 }

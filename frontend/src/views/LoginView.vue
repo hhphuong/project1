@@ -2,10 +2,10 @@
 import { nextTick, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import BaseButton from '@/components/common/BaseButton.vue';
-import { ApiError } from '@/api/apiError';
 import { useNotification } from '@/composables/useNotification';
 import { HOME_PATH } from '@/router';
 import { useAuthStore } from '@/stores/authStore';
+import { ApiClientError } from '@/types/api';
 import type { LoginRequest } from '@/types/auth';
 
 const MESSAGES = {
@@ -56,7 +56,7 @@ function resolveRedirect(): string {
 }
 
 async function handleError(err: unknown): Promise<void> {
-  if (err instanceof ApiError) {
+  if (err instanceof ApiClientError) {
     if (err.errorCode === 'INVALID_CREDENTIALS' || err.status === 401) {
       // Giữ userName, xóa password (docs: INVALID_CREDENTIALS).
       authError.value = MESSAGES.invalidCredentials;
@@ -67,7 +67,7 @@ async function handleError(err: unknown): Promise<void> {
     }
 
     if (err.errorCode === 'VALIDATION_ERROR' || err.status === 400) {
-      const fieldErrors = err.fieldErrors;
+      const fieldErrors = err.details ?? {};
       errors.userName = fieldErrors.userName ?? '';
       errors.password = fieldErrors.password ?? '';
       if (!errors.userName && !errors.password) {

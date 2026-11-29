@@ -17,7 +17,7 @@ public class AuthMapper {
                 .userName(user.getUserName())
                 .fullname(user.getFullname())
                 .role(role.name())
-                .departmentId(department != null ? department.getDepartmentId() : null)
+                .departmentId(user.getDepartmentId())
                 .departmentName(department != null ? department.getDepartmentName() : null)
                 .build();
     }

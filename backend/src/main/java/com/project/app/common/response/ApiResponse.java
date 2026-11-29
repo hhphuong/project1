@@ -61,7 +61,16 @@ public class ApiResponse<T> {
                 .build();
     }
 
+    /** Lỗi có errorCode chuẩn (dùng ở SCR-01). Tương đương {@link #errorWithCode(String, String, Object)}. */
     public static <T> ApiResponse<T> error(String errorCode, String message, T data) {
+        return errorWithCode(errorCode, message, data);
+    }
+
+    public static <T> ApiResponse<T> errorWithCode(String errorCode, String message) {
+        return errorWithCode(errorCode, message, null);
+    }
+
+    public static <T> ApiResponse<T> errorWithCode(String errorCode, String message, T data) {
         return ApiResponse.<T>builder()
                 .success(false)
                 .errorCode(errorCode)

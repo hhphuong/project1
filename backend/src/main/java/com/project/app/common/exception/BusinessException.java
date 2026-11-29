@@ -13,14 +13,14 @@ public class BusinessException extends RuntimeException {
     private final String errorCode;
     private final transient Object details;
 
+    public BusinessException(HttpStatus status, String errorCode, String message) {
+        this(status, errorCode, message, null);
+    }
+
     public BusinessException(HttpStatus status, String errorCode, String message, Object details) {
         super(message);
         this.status = status;
         this.errorCode = errorCode;
         this.details = details;
-    }
-
-    public BusinessException(HttpStatus status, String errorCode, String message) {
-        this(status, errorCode, message, null);
     }
 }

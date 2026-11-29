@@ -15,9 +15,11 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.util.Locale;
+
 /**
  * Bảng users. Lưu ý: role trong DB có thể là chữ thường ('manager'/'staff') -> luôn chuẩn hóa
- * qua {@link com.project.app.security.Role#from(String)} trước khi dùng. Không bao giờ trả password.
+ * (getNormalizedRole() hoặc {@link com.project.app.security.Role#from(String)}). Không bao giờ trả password.
  */
 @Getter
 @Setter
@@ -33,11 +35,16 @@ public class User extends BaseEntity {
     @Column(name = "user_id")
     private Long userId;
 
-    @Column(name = "user_name", nullable = false, length = 50, unique = true)
+    @Column(name = "user_name", nullable = false, unique = true, length = 50)
     private String userName;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "department_id", nullable = false)
+    /** Cột FK chính để đọc/ghi phòng ban. */
+    @Column(name = "department_id", nullable = false)
+    private Integer departmentId;
+
+    /** Quan hệ chỉ-đọc cùng cột department_id (để lấy departmentName khi cần, VD: SCR-01). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "department_id", insertable = false, updatable = false)
     private Department department;
 
     @Column(name = "fullname", nullable = false, length = 50)
@@ -48,4 +55,8 @@ public class User extends BaseEntity {
 
     @Column(name = "role", nullable = false, length = 20)
     private String role;
+
+    public String getNormalizedRole() {
+        return role == null ? "" : role.trim().toUpperCase(Locale.ROOT);
+    }
 }

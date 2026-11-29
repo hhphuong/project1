@@ -1,15 +1,18 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import HomeView from '@/views/HomeView.vue';
-import { ApiError } from '@/api/apiError';
+import { useNotification } from '@/composables/useNotification';
 import { useAuthStore } from '@/stores/authStore';
+import { ApiClientError } from '@/types/api';
 import type { Role } from '@/types/auth';
 
 declare module 'vue-router' {
   interface RouteMeta {
-    /** Route không cần đăng nhập (VD: /login). */
+    /** Route không cần đăng nhập (VD: /login). Mọi route khác mặc định yêu cầu đăng nhập. */
     public?: boolean;
     /** 'blank' = không hiển thị header/khung chung của App. */
     layout?: 'blank';
+    /** Đánh dấu tường minh route cần đăng nhập (mặc định đã bắt buộc với route không public). */
+    requiresAuth?: boolean;
     /** Giới hạn role được vào; bỏ trống = mọi user đã đăng nhập. */
     roles?: Role[];
   }
@@ -42,6 +45,15 @@ const router = createRouter({
       name: 'products',
       component: () => import('@/views/ProductListView.vue'),
     },
+    {
+      path: '/manager/attendance',
+      name: 'manager-attendance',
+      component: () => import('@/views/ManagerAttendanceView.vue'),
+      meta: {
+        requiresAuth: true,
+        roles: ['MANAGER'],
+      },
+    },
   ],
 });
 
@@ -53,7 +65,7 @@ router.beforeEach(async (to) => {
     try {
       await authStore.fetchMe();
     } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
+      if (err instanceof ApiClientError && err.status === 401) {
         authStore.clearSession();
       }
       // Lỗi mạng/5xx: giữ token, coi như chưa đăng nhập ở lần điều hướng này.
@@ -72,7 +84,9 @@ router.beforeEach(async (to) => {
   }
 
   const roles = to.meta.roles;
-  if (roles && (!authStore.role || !roles.includes(authStore.role))) {
+  if (roles && roles.length > 0 && (!authStore.role || !roles.includes(authStore.role))) {
+    const { notifyError } = useNotification();
+    notifyError('この画面にアクセスする権限がありません。');
     return HOME_PATH;
   }
 

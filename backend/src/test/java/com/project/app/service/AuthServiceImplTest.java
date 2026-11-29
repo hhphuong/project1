@@ -65,6 +65,7 @@ class AuthServiceImplTest {
                 .fullname("佐藤 健司")
                 .password(SAMPLE_HASH)
                 .role(role)
+                .departmentId(1)
                 .department(dev)
                 .build();
     }

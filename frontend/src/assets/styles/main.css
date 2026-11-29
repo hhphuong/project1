@@ -15,6 +15,22 @@
   --radius-md: 10px;
   --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
   --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
+  --color-brand-primary: #0055a0;
+  --color-brand-primary-hover: #004480;
+  --color-deep-ocean: #12284b;
+  --color-secondary: #438bc4;
+  --color-table-header: #8cc1e9;
+  --color-accent-bg: #fff8e7;
+  --color-ams-border: #d5e1ed;
+  --color-ams-text: #334155;
+  --color-ams-surface: #f7f9fc;
+  --color-warning: #f59e0b;
+  --color-disabled: #94a3b8;
+  --color-weekend-bg: #fffbeb;
+  --color-holiday-bg: #fef2f2;
+  --color-modal-overlay: rgba(18, 40, 75, 0.45);
+  --radius-lg: 12px;
+  --shadow-lg: 0 8px 24px rgba(18, 40, 75, 0.12);
 }
 
 *,

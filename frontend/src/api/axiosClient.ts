@@ -1,6 +1,5 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios';
-import type { ApiResponse } from '@/types/api';
-import { ApiError } from '@/api/apiError';
+import { ApiClientError, type ApiResponse } from '@/types/api';
 
 export const TOKEN_STORAGE_KEY = 'accessToken';
 
@@ -23,10 +22,25 @@ axiosClient.interceptors.request.use(
   (error) => Promise.reject(error),
 );
 
+/** Lấy các cặp field -> message (chỉ giá trị string) từ `data` của response lỗi. */
+function extractFieldErrors(data: unknown): Record<string, string> | undefined {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    return undefined;
+  }
+  const result: Record<string, string> = {};
+  for (const [key, value] of Object.entries(data as Record<string, unknown>)) {
+    if (typeof value === 'string') {
+      result[key] = value;
+    }
+  }
+  return Object.keys(result).length > 0 ? result : undefined;
+}
+
 axiosClient.interceptors.response.use(
   (response) => response,
   (error: AxiosError<ApiResponse<unknown>>) => {
     const status = error.response?.status;
+    const errorCode = error.response?.data?.errorCode;
 
     if (status === 401) {
       const requestUrl = error.config?.url ?? '';
@@ -38,19 +52,23 @@ axiosClient.interceptors.response.use(
       }
     }
 
-    const body = error.response?.data;
-    const serverMessage = body?.message;
-    const responseData = body?.data;
-    const options = { status, errorCode: body?.errorCode, data: responseData };
+    const serverMessage = error.response?.data?.message;
+    const fieldErrors = extractFieldErrors(error.response?.data?.data);
 
-    // Giữ nguyên cách ghép message như trước để code hiện có (đọc err.message) không bị ảnh hưởng.
-    if (responseData && typeof responseData === 'object') {
-      const details = Object.values(responseData as Record<string, unknown>).join('; ');
-      return Promise.reject(new ApiError(details || serverMessage || 'Validation failed', options));
+    if (fieldErrors) {
+      const details = Object.values(fieldErrors).join('; ');
+      return Promise.reject(
+        new ApiClientError(
+          details || serverMessage || 'Validation failed',
+          status,
+          errorCode,
+          fieldErrors,
+        ),
+      );
     }
 
     const message = serverMessage || error.message || 'An unexpected error occurred';
-    return Promise.reject(new ApiError(message, options));
+    return Promise.reject(new ApiClientError(message, status, errorCode));
   },
 );
 
