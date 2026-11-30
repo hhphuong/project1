@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useRouter } from 'vue-router';
 import AccountSearchSelect from '@/components/attendance/AccountSearchSelect.vue';
+import EmployeeAttendanceDetailModal from '@/components/attendance/EmployeeAttendanceDetailModal.vue';
 import BaseButton from '@/components/common/BaseButton.vue';
 import BasePagination from '@/components/common/BasePagination.vue';
 import { useCurrentUser } from '@/composables/useCurrentUser';
@@ -27,10 +28,9 @@ const {
   loadingLogs,
 } = storeToRefs(store);
 
-// POP-05 placeholder integration state (Option A: ready to attach EmployeeAttendanceDetailModal)
+// POP-05 modal state
 const isDetailModalOpen = ref<boolean>(false);
 const selectedWorkDate = ref<string | null>(null);
-const selectedDetailRow = ref<DailyLogItem | null>(null);
 
 const isLoading = computed<boolean>(() => loadingFilters.value || loadingLogs.value);
 
@@ -169,33 +169,20 @@ async function handlePageChange(newPage: number): Promise<void> {
 
 function openDetailModal(row: DailyLogItem): void {
   selectedWorkDate.value = row.workDate;
-  selectedDetailRow.value = row;
   isDetailModalOpen.value = true;
 }
 
 function closeDetailModal(): void {
   isDetailModalOpen.value = false;
   selectedWorkDate.value = null;
-  selectedDetailRow.value = null;
-}
-
-function handleEscapeKey(event: KeyboardEvent): void {
-  if (event.key === 'Escape' && isDetailModalOpen.value) {
-    closeDetailModal();
-  }
 }
 
 onMounted(async () => {
-  document.addEventListener('keydown', handleEscapeKey);
   try {
     await store.initialize(currentUser.value.userId);
   } catch (err) {
     await handleApiError(err);
   }
-});
-
-onBeforeUnmount(() => {
-  document.removeEventListener('keydown', handleEscapeKey);
 });
 </script>
 
@@ -327,89 +314,12 @@ onBeforeUnmount(() => {
       />
     </div>
 
-    <!-- POP-05 Placeholder Modal (Read-only, ready to replace with POP-05 component) -->
-    <div
-      v-if="isDetailModalOpen && selectedDetailRow"
-      class="modal-overlay"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="pop05-placeholder-title"
-      @click.self="closeDetailModal"
-    >
-      <div class="modal-card">
-        <header class="modal-header">
-          <div class="modal-title-wrap">
-            <h2 id="pop05-placeholder-title" class="modal-title">社員勤怠詳細（閲覧専用）</h2>
-          </div>
-          <button
-            type="button"
-            class="modal-close-btn"
-            aria-label="閉じる"
-            title="閉じる"
-            @click="closeDetailModal"
-          >
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <line x1="18" y1="6" x2="6" y2="18" />
-              <line x1="6" y1="6" x2="18" y2="18" />
-            </svg>
-          </button>
-        </header>
-
-        <div class="modal-body">
-          <div class="detail-summary-grid">
-            <div class="detail-field">
-              <span class="detail-label">対象社員</span>
-              <span class="detail-value">
-                {{
-                  selectedEmployee
-                    ? `${selectedEmployee.userName} (${selectedEmployee.fullname})`
-                    : `userId: ${selectedUserId}`
-                }}
-              </span>
-            </div>
-            <div class="detail-field">
-              <span class="detail-label">対象日</span>
-              <span class="detail-value cell-time">{{ selectedWorkDate }}</span>
-            </div>
-            <div class="detail-field">
-              <span class="detail-label">出勤 / 退勤</span>
-              <span class="detail-value cell-time">
-                {{ selectedDetailRow.checkInTime ?? '--:--' }} 〜
-                {{ selectedDetailRow.checkOutTime ?? '--:--' }}
-              </span>
-            </div>
-            <div class="detail-field">
-              <span class="detail-label">休憩 / 時間内 / 残業</span>
-              <span class="detail-value cell-time">
-                {{ formatMinutesToHHmm(selectedDetailRow.breakMinutes) }} /
-                {{ formatMinutesToHHmm(selectedDetailRow.regularMinutes) }} /
-                {{ formatMinutesToHHmm(selectedDetailRow.overtimeMinutes) }}
-              </span>
-            </div>
-          </div>
-
-          <p class="placeholder-note">
-            POP-05（社員勤怠詳細ポップアップ）連携用のプレースホルダー表示です。
-            （対象パラメータ：<code>workDate={{ selectedWorkDate }}</code>,
-            <code>userId={{ selectedUserId }}</code>）
-          </p>
-        </div>
-
-        <footer class="modal-footer">
-          <BaseButton variant="secondary" @click="closeDetailModal">閉じる</BaseButton>
-        </footer>
-      </div>
-    </div>
+    <EmployeeAttendanceDetailModal
+      :open="isDetailModalOpen"
+      :work-date="selectedWorkDate"
+      :user-id="selectedUserId"
+      @close="closeDetailModal"
+    />
   </section>
 </template>
 
@@ -600,109 +510,5 @@ onBeforeUnmount(() => {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
-}
-
-.modal-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-  background-color: var(--color-modal-overlay);
-}
-
-.modal-card {
-  width: 100%;
-  max-width: 520px;
-  background-color: #ffffff;
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg);
-  overflow: hidden;
-}
-
-.modal-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 16px 20px;
-  border-bottom: 1px solid var(--color-ams-border);
-  background-color: var(--color-ams-surface);
-}
-
-.modal-title {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--color-deep-ocean);
-}
-
-.modal-close-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--color-ams-text);
-  cursor: pointer;
-}
-
-.modal-close-btn:hover {
-  background-color: var(--color-ams-border);
-}
-
-.modal-body {
-  padding: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.detail-summary-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  padding: 14px;
-  background-color: var(--color-ams-surface);
-  border: 1px solid var(--color-ams-border);
-  border-radius: 8px;
-}
-
-.detail-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.detail-label {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--color-text-muted);
-}
-
-.detail-value {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--color-deep-ocean);
-}
-
-.placeholder-note {
-  margin: 0;
-  padding: 12px;
-  border-radius: 8px;
-  background-color: var(--color-accent-bg);
-  font-size: 13px;
-  color: var(--color-ams-text);
-}
-
-.modal-footer {
-  display: flex;
-  justify-content: flex-end;
-  padding: 14px 20px;
-  border-top: 1px solid var(--color-ams-border);
 }
 </style>

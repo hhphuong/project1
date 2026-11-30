@@ -69,3 +69,32 @@ export interface DailyLogListResponse {
   days: DailyLogItem[];
   pagination: PaginationMeta;
 }
+
+export interface DailyLogDetailItem {
+  logDetailId: number;
+  projectId: number;
+  projectCode: string;
+  projectName: string;
+  taskId: number;
+  taskCode: string;
+  taskName: string;
+  effortMinutes: number;
+}
+
+export interface DailyLogDetailResponse {
+  userId: number;
+  userName: string;
+  fullname: string;
+  workDate: string;
+  dayOfWeek: DayOfWeekCode;
+  isLocked: boolean;
+  exists: boolean;
+  dailyId: number | null;
+  checkInTime: string | null;
+  checkOutTime: string | null;
+  breakMinutes: number | null;
+  regularMinutes: number | null;
+  overtimeMinutes: number | null;
+  actualMinutes: number | null;
+  details: DailyLogDetailItem[];
+}
