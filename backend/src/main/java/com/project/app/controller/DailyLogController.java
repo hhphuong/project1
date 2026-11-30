@@ -1,0 +1,34 @@
+package com.project.app.controller;
+
+import com.project.app.common.response.ApiResponse;
+import com.project.app.dto.response.DailyLogListResponse;
+import com.project.app.service.DailyLogService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/v1/daily-logs")
+@RequiredArgsConstructor
+@Tag(name = "Daily Logs", description = "Monthly and daily attendance APIs")
+public class DailyLogController {
+
+    private final DailyLogService dailyLogService;
+
+    @GetMapping
+    @Operation(summary = "Get monthly daily attendance logs")
+    public ResponseEntity<ApiResponse<DailyLogListResponse>> getMonthlyDailyLogs(
+            @RequestParam(required = false) String month,
+            @RequestParam(required = false) Long userId,
+            @RequestParam(defaultValue = "false") boolean recordedOnly,
+            @RequestParam(defaultValue = "1") Integer page,
+            @RequestParam(required = false) Integer size) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                dailyLogService.getMonthlyDailyLogs(month, userId, recordedOnly, page, size)));
+    }
+}
