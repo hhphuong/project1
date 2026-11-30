@@ -1,13 +1,19 @@
 package com.project.app.service;
 
 import com.project.app.common.exception.BusinessException;
+import com.project.app.common.exception.ErrorCode;
 import com.project.app.common.exception.ResourceNotFoundException;
+import com.project.app.dto.response.DailyLogDetailResponse;
 import com.project.app.dto.response.DailyLogItemResponse;
 import com.project.app.dto.response.DailyLogListResponse;
 import com.project.app.entity.DailyLog;
+import com.project.app.entity.DailyLogDetail;
 import com.project.app.entity.Holiday;
+import com.project.app.entity.Project;
+import com.project.app.entity.Task;
 import com.project.app.entity.User;
 import com.project.app.mapper.DailyLogMapper;
+import com.project.app.repository.DailyLogDetailRepository;
 import com.project.app.repository.DailyLogRepository;
 import com.project.app.repository.HolidayRepository;
 import com.project.app.repository.UserRepository;
@@ -43,6 +49,9 @@ class DailyLogServiceImplTest {
 
     @Mock
     private DailyLogRepository dailyLogRepository;
+
+    @Mock
+    private DailyLogDetailRepository dailyLogDetailRepository;
 
     @Mock
     private HolidayRepository holidayRepository;
@@ -248,6 +257,191 @@ class DailyLogServiceImplTest {
                     BusinessException businessEx = (BusinessException) ex;
                     assertThat(businessEx.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
                     assertThat(businessEx.getErrorCode()).isEqualTo("VALIDATION_ERROR");
+                });
+    }
+
+    @Test
+    void getDailyLogDetail_shouldReturnDetailAndOrderedTasks_whenManagerViewsAnotherUser() {
+        CurrentUser manager = new CurrentUser(1L, "sato kenji", "佐藤 健司", "MANAGER", 1);
+        User targetUser = User.builder()
+                .userId(2L)
+                .userName("yamada.taro")
+                .fullname("山田 太郎")
+                .departmentId(1)
+                .role("staff")
+                .build();
+        LocalDate workDate = LocalDate.of(2025, 4, 2);
+        DailyLog dailyLog = log(102L, 2L, workDate, 8, 10, 18, 30, 60);
+
+        Project project = Project.builder()
+                .projectId(1L)
+                .projectCode("PRJ-001")
+                .projectName("Project A")
+                .build();
+        Task coding = Task.builder().taskId(1L).taskCode("01").taskName("Coding").build();
+        Task testing = Task.builder().taskId(2L).taskCode("02").taskName("Testing").build();
+
+        DailyLogDetail d1 = DailyLogDetail.builder()
+                .logDetailId(501L)
+                .dailyId(102L)
+                .project(project)
+                .task(coding)
+                .effortMinutes(300)
+                .build();
+        DailyLogDetail d2 = DailyLogDetail.builder()
+                .logDetailId(502L)
+                .dailyId(102L)
+                .project(project)
+                .task(testing)
+                .effortMinutes(260)
+                .build();
+
+        when(currentUserProvider.getCurrentUser()).thenReturn(manager);
+        when(userRepository.findByUserIdAndDeletedAtIsNull(2L)).thenReturn(Optional.of(targetUser));
+        when(dailyLogRepository.findByUserIdAndWorkDateAndDeletedAtIsNull(2L, workDate))
+                .thenReturn(Optional.of(dailyLog));
+        when(dailyLogDetailRepository.findActiveDetailsWithProjectAndTask(102L))
+                .thenReturn(List.of(d1, d2));
+
+        DailyLogDetailResponse response = dailyLogService.getDailyLogDetail("2025-04-02", 2L);
+
+        assertThat(response.getUserId()).isEqualTo(2L);
+        assertThat(response.getUserName()).isEqualTo("yamada.taro");
+        assertThat(response.getFullname()).isEqualTo("山田 太郎");
+        assertThat(response.getWorkDate()).isEqualTo("2025-04-02");
+        assertThat(response.getDayOfWeek()).isEqualTo("WED");
+        assertThat(response.isLocked()).isTrue();
+        assertThat(response.isExists()).isTrue();
+        assertThat(response.getDailyId()).isEqualTo(102L);
+        assertThat(response.getCheckInTime()).isEqualTo("08:10");
+        assertThat(response.getCheckOutTime()).isEqualTo("18:30");
+        assertThat(response.getBreakMinutes()).isEqualTo(60);
+        assertThat(response.getRegularMinutes()).isEqualTo(480);
+        assertThat(response.getOvertimeMinutes()).isEqualTo(80);
+        assertThat(response.getActualMinutes()).isEqualTo(560);
+        assertThat(response.getDetails()).hasSize(2);
+        assertThat(response.getDetails().get(0).getLogDetailId()).isEqualTo(501L);
+        assertThat(response.getDetails().get(0).getProjectName()).isEqualTo("Project A");
+        assertThat(response.getDetails().get(0).getTaskName()).isEqualTo("Coding");
+        assertThat(response.getDetails().get(0).getEffortMinutes()).isEqualTo(300);
+        assertThat(response.getDetails().get(1).getLogDetailId()).isEqualTo(502L);
+        assertThat(response.getDetails().get(1).getTaskName()).isEqualTo("Testing");
+    }
+
+    @Test
+    void getDailyLogDetail_shouldCalculateOvernightShiftCorrectly() {
+        CurrentUser manager = new CurrentUser(1L, "sato kenji", "佐藤 健司", "MANAGER", 1);
+        LocalDate workDate = LocalDate.of(2025, 4, 10);
+        DailyLog overnightLog = DailyLog.builder()
+                .dailyId(200L)
+                .userId(1L)
+                .workDate(workDate)
+                .checkInTime(LocalDateTime.of(2025, 4, 10, 22, 0))
+                .checkOutTime(LocalDateTime.of(2025, 4, 11, 7, 30))
+                .breakMinutes(60)
+                .build();
+
+        when(currentUserProvider.getCurrentUser()).thenReturn(manager);
+        when(dailyLogRepository.findByUserIdAndWorkDateAndDeletedAtIsNull(1L, workDate))
+                .thenReturn(Optional.of(overnightLog));
+        when(dailyLogDetailRepository.findActiveDetailsWithProjectAndTask(200L))
+                .thenReturn(List.of());
+
+        DailyLogDetailResponse response = dailyLogService.getDailyLogDetail("2025-04-10", null);
+
+        assertThat(response.isExists()).isTrue();
+        assertThat(response.getCheckInTime()).isEqualTo("22:00");
+        assertThat(response.getCheckOutTime()).isEqualTo("07:30");
+        assertThat(response.getRegularMinutes()).isEqualTo(480);
+        assertThat(response.getOvertimeMinutes()).isEqualTo(30);
+        assertThat(response.getActualMinutes()).isEqualTo(510);
+    }
+
+    @Test
+    void getDailyLogDetail_shouldReturnExistsFalse_whenNoLogFoundForDate() {
+        CurrentUser manager = new CurrentUser(1L, "sato kenji", "佐藤 健司", "MANAGER", 1);
+        User targetUser = User.builder()
+                .userId(2L)
+                .userName("yamada.taro")
+                .fullname("山田 太郎")
+                .departmentId(1)
+                .role("staff")
+                .build();
+        LocalDate workDate = LocalDate.of(2025, 4, 3);
+
+        when(currentUserProvider.getCurrentUser()).thenReturn(manager);
+        when(userRepository.findByUserIdAndDeletedAtIsNull(2L)).thenReturn(Optional.of(targetUser));
+        when(dailyLogRepository.findByUserIdAndWorkDateAndDeletedAtIsNull(2L, workDate))
+                .thenReturn(Optional.empty());
+
+        DailyLogDetailResponse response = dailyLogService.getDailyLogDetail("2025-04-03", 2L);
+
+        assertThat(response.getUserId()).isEqualTo(2L);
+        assertThat(response.getUserName()).isEqualTo("yamada.taro");
+        assertThat(response.getFullname()).isEqualTo("山田 太郎");
+        assertThat(response.getWorkDate()).isEqualTo("2025-04-03");
+        assertThat(response.getDayOfWeek()).isEqualTo("THU");
+        assertThat(response.isLocked()).isTrue();
+        assertThat(response.isExists()).isFalse();
+        assertThat(response.getDailyId()).isNull();
+        assertThat(response.getCheckInTime()).isNull();
+        assertThat(response.getDetails()).isEmpty();
+        verifyNoInteractions(dailyLogDetailRepository);
+    }
+
+    @Test
+    void getDailyLogDetail_shouldAllowStaffOwnDayAndRejectOtherUser() {
+        CurrentUser staff = new CurrentUser(2L, "suzuki haruka", "鈴木 春香", "STAFF", 1);
+        LocalDate workDate = LocalDate.of(2025, 4, 2);
+        DailyLog ownLog = log(105L, 2L, workDate, 9, 0, 18, 0, 60);
+
+        when(currentUserProvider.getCurrentUser()).thenReturn(staff);
+        when(dailyLogRepository.findByUserIdAndWorkDateAndDeletedAtIsNull(2L, workDate))
+                .thenReturn(Optional.of(ownLog));
+        when(dailyLogDetailRepository.findActiveDetailsWithProjectAndTask(105L))
+                .thenReturn(List.of());
+
+        DailyLogDetailResponse ownResponse = dailyLogService.getDailyLogDetail("2025-04-02", null);
+        assertThat(ownResponse.isExists()).isTrue();
+        assertThat(ownResponse.getUserId()).isEqualTo(2L);
+        assertThat(ownResponse.getActualMinutes()).isEqualTo(480);
+
+        assertThatThrownBy(() -> dailyLogService.getDailyLogDetail("2025-04-02", 1L))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException businessEx = (BusinessException) ex;
+                    assertThat(businessEx.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+                    assertThat(businessEx.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN_ACCESS);
+                });
+    }
+
+    @Test
+    void getDailyLogDetail_shouldThrowResourceNotFound_whenManagerRequestsMissingUser() {
+        CurrentUser manager = new CurrentUser(1L, "sato kenji", "佐藤 健司", "MANAGER", 1);
+        when(currentUserProvider.getCurrentUser()).thenReturn(manager);
+        when(userRepository.findByUserIdAndDeletedAtIsNull(999L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> dailyLogService.getDailyLogDetail("2025-04-02", 999L))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessageContaining("User not found with userId : '999'");
+    }
+
+    @Test
+    void getDailyLogDetail_shouldThrowValidationError_whenWorkDateFormatInvalid() {
+        assertThatThrownBy(() -> dailyLogService.getDailyLogDetail("2025/04/02", 2L))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException businessEx = (BusinessException) ex;
+                    assertThat(businessEx.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(businessEx.getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR);
+                });
+
+        assertThatThrownBy(() -> dailyLogService.getDailyLogDetail("invalid", 2L))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException businessEx = (BusinessException) ex;
+                    assertThat(businessEx.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(businessEx.getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR);
                 });
     }
 
