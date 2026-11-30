@@ -19,7 +19,6 @@
 | Mã API | Method & Endpoint | Mục đích gọi trên màn này |
 | ------ | ----------------- | ------------------------- |
 | `API-02` | `POST /api/v1/auth/logout` | Gửi kèm `Authorization: Bearer <token>`. BE xác thực token và trả `ApiResponse.ok("Logged out successfully", null)`. JWT stateless nên Client tự xóa token. |
-Backend xác thực token hợp lệ và trả ApiResponse.ok("Logged out successfully", null). Hệ thống dùng JWT stateless nên BE không lưu hay thu hồi token; Client chịu trách nhiệm xóa token.
 
 ## 3. Thành phần giao diện & Luồng thao tác
 
