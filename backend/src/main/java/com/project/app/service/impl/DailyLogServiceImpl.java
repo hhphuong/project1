@@ -1,14 +1,19 @@
 package com.project.app.service.impl;
 
 import com.project.app.common.exception.BusinessException;
+import com.project.app.common.exception.ErrorCode;
 import com.project.app.common.exception.ResourceNotFoundException;
 import com.project.app.common.response.PageMeta;
+import com.project.app.dto.response.DailyLogDetailResponse;
 import com.project.app.dto.response.DailyLogItemResponse;
 import com.project.app.dto.response.DailyLogListResponse;
 import com.project.app.dto.response.DailyLogSummaryResponse;
 import com.project.app.entity.DailyLog;
+import com.project.app.entity.DailyLogDetail;
 import com.project.app.entity.Holiday;
+import com.project.app.entity.User;
 import com.project.app.mapper.DailyLogMapper;
+import com.project.app.repository.DailyLogDetailRepository;
 import com.project.app.repository.DailyLogRepository;
 import com.project.app.repository.HolidayRepository;
 import com.project.app.repository.UserRepository;
@@ -40,12 +45,14 @@ public class DailyLogServiceImpl implements DailyLogService {
 
     private static final ZoneId APP_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final Pattern MONTH_PATTERN = Pattern.compile("^\\d{4}-\\d{2}$");
+    private static final Pattern DATE_PATTERN = Pattern.compile("^\\d{4}-\\d{2}-\\d{2}$");
     private static final DateTimeFormatter LOCK_DEADLINE_FORMATTER =
             DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss");
 
     private final CurrentUserProvider currentUserProvider;
     private final UserRepository userRepository;
     private final DailyLogRepository dailyLogRepository;
+    private final DailyLogDetailRepository dailyLogDetailRepository;
     private final HolidayRepository holidayRepository;
     private final DailyLogMapper dailyLogMapper;
 
@@ -152,6 +159,78 @@ public class DailyLogServiceImpl implements DailyLogService {
                 .days(pagedDays)
                 .pagination(pagination)
                 .build();
+    }
+
+    @Override
+    public DailyLogDetailResponse getDailyLogDetail(String workDate, Long userId) {
+        LocalDate parsedWorkDate = parseWorkDate(workDate);
+
+        CurrentUser currentUser = currentUserProvider.getCurrentUser();
+        Long targetUserId = (userId != null) ? userId : currentUser.userId();
+
+        if (!currentUser.isManager() && !targetUserId.equals(currentUser.userId())) {
+            throw new BusinessException(
+                    HttpStatus.FORBIDDEN,
+                    ErrorCode.FORBIDDEN_ACCESS,
+                    "You do not have permission to view another employee's attendance");
+        }
+
+        String targetUserName;
+        String targetFullname;
+        if (targetUserId.equals(currentUser.userId())) {
+            targetUserName = currentUser.userName();
+            targetFullname = currentUser.fullname();
+        } else {
+            User targetUser = userRepository.findByUserIdAndDeletedAtIsNull(targetUserId)
+                    .orElseThrow(() -> new ResourceNotFoundException("User", "userId", targetUserId));
+            targetUserName = targetUser.getUserName();
+            targetFullname = targetUser.getFullname();
+        }
+
+        YearMonth yearMonth = YearMonth.from(parsedWorkDate);
+        LocalDateTime lockDeadline = yearMonth.plusMonths(1).atDay(1).atTime(23, 59, 59);
+        boolean isLocked = LocalDateTime.now(APP_ZONE).isAfter(lockDeadline);
+
+        DailyLog dailyLog = dailyLogRepository
+                .findByUserIdAndWorkDateAndDeletedAtIsNull(targetUserId, parsedWorkDate)
+                .orElse(null);
+
+        List<DailyLogDetail> details = dailyLog != null
+                ? dailyLogDetailRepository.findActiveDetailsWithProjectAndTask(dailyLog.getDailyId())
+                : List.of();
+
+        return dailyLogMapper.toDetailResponse(
+                targetUserId,
+                targetUserName,
+                targetFullname,
+                parsedWorkDate,
+                isLocked,
+                dailyLog,
+                details);
+    }
+
+    private LocalDate parseWorkDate(String workDate) {
+        if (workDate == null || workDate.isBlank()) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST,
+                    ErrorCode.VALIDATION_ERROR,
+                    "Invalid workDate format. Expected YYYY-MM-DD");
+        }
+        String trimmed = workDate.trim();
+        if (!DATE_PATTERN.matcher(trimmed).matches()) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST,
+                    ErrorCode.VALIDATION_ERROR,
+                    "Invalid workDate format. Expected YYYY-MM-DD");
+        }
+        try {
+            return LocalDate.parse(trimmed);
+        } catch (DateTimeParseException ex) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST,
+                    ErrorCode.VALIDATION_ERROR,
+                    "Invalid workDate format. Expected YYYY-MM-DD");
+        }
     }
 
     private List<DailyLogItemResponse> buildFullMonthItems(
