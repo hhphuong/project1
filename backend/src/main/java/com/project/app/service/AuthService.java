@@ -11,4 +11,10 @@ public interface AuthService {
 
     /** API-03: lấy thông tin user đang đăng nhập (đọc lại từ DB để phát hiện tài khoản đã bị soft-delete). */
     UserInfoResponse getCurrentUser(Long userId);
+
+    /**
+     * API-02: đăng xuất. JWT stateless nên BE không lưu hay thu hồi token;
+     * token đã được JwtAuthenticationFilter xác thực trước khi vào đây, Client tự xóa token.
+     */
+    void logout(Long userId);
 }
