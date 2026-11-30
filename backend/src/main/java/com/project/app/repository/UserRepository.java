@@ -16,6 +16,16 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     Optional<User> findByUserNameAndDeletedAtIsNull(String userName);
 
+    /** SCR-01: kèm department (LEFT JOIN FETCH) để trả departmentName. */
+    @Query("SELECT u FROM User u LEFT JOIN FETCH u.department "
+            + "WHERE u.userName = :userName AND u.deletedAt IS NULL")
+    Optional<User> findActiveByUserName(@Param("userName") String userName);
+
+    /** SCR-01: kèm department (LEFT JOIN FETCH) để trả departmentName. */
+    @Query("SELECT u FROM User u LEFT JOIN FETCH u.department "
+            + "WHERE u.userId = :userId AND u.deletedAt IS NULL")
+    Optional<User> findActiveById(@Param("userId") Long userId);
+
     @Query("""
             SELECT u FROM User u
             WHERE u.deletedAt IS NULL

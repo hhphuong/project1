@@ -1,8 +1,7 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { ApiClientError, type ApiResponse } from '@/types/api';
 
-const TOKEN_STORAGE_KEY = 'accessToken';
-const DEV_USER_ID_STORAGE_KEY = 'devUserId';
+export const TOKEN_STORAGE_KEY = 'accessToken';
 
 const axiosClient = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || '/api/v1',
@@ -17,21 +16,29 @@ axiosClient.interceptors.request.use(
     const token = localStorage.getItem(TOKEN_STORAGE_KEY);
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
-    } else {
-      // TODO(SCR-01): remove devUserId fallback after SCR-01 is merged
-      const devUserId = localStorage.getItem(DEV_USER_ID_STORAGE_KEY);
-      if (devUserId) {
-        config.headers['X-Dev-User-Id'] = devUserId;
-      }
     }
     return config;
   },
   (error) => Promise.reject(error),
 );
 
+/** Lấy các cặp field -> message (chỉ giá trị string) từ `data` của response lỗi. */
+function extractFieldErrors(data: unknown): Record<string, string> | undefined {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    return undefined;
+  }
+  const result: Record<string, string> = {};
+  for (const [key, value] of Object.entries(data as Record<string, unknown>)) {
+    if (typeof value === 'string') {
+      result[key] = value;
+    }
+  }
+  return Object.keys(result).length > 0 ? result : undefined;
+}
+
 axiosClient.interceptors.response.use(
   (response) => response,
-  (error: AxiosError<ApiResponse<Record<string, string>>>) => {
+  (error: AxiosError<ApiResponse<unknown>>) => {
     const status = error.response?.status;
     const errorCode = error.response?.data?.errorCode;
 
@@ -46,16 +53,16 @@ axiosClient.interceptors.response.use(
     }
 
     const serverMessage = error.response?.data?.message;
-    const validationErrors = error.response?.data?.data;
+    const fieldErrors = extractFieldErrors(error.response?.data?.data);
 
-    if (validationErrors && typeof validationErrors === 'object') {
-      const details = Object.values(validationErrors).join('; ');
+    if (fieldErrors) {
+      const details = Object.values(fieldErrors).join('; ');
       return Promise.reject(
         new ApiClientError(
           details || serverMessage || 'Validation failed',
           status,
           errorCode,
-          validationErrors,
+          fieldErrors,
         ),
       );
     }

@@ -1,25 +1,34 @@
 <script setup lang="ts">
-import { RouterLink, RouterView } from 'vue-router';
+import { computed } from 'vue';
+import { RouterLink, RouterView, useRoute } from 'vue-router';
 import { useNotification } from '@/composables/useNotification';
 
 const { notifications, dismiss } = useNotification();
+const route = useRoute();
+
+// Route có meta.layout = 'blank' (VD: /login) không hiển thị header/khung chung.
+const isBlankLayout = computed(() => route.meta.layout === 'blank');
 </script>
 
 <template>
   <div class="app-shell">
-    <header class="app-header">
-      <div class="container header-inner">
-        <RouterLink to="/" class="brand">Project Template</RouterLink>
-        <nav class="nav-links">
-          <RouterLink to="/" class="nav-link">Home</RouterLink>
-          <RouterLink to="/products" class="nav-link">Products</RouterLink>
-        </nav>
-      </div>
-    </header>
+    <RouterView v-if="isBlankLayout" />
 
-    <main class="container app-main">
-      <RouterView />
-    </main>
+    <template v-else>
+      <header class="app-header">
+        <div class="container header-inner">
+          <RouterLink to="/" class="brand">Project Template</RouterLink>
+          <nav class="nav-links">
+            <RouterLink to="/" class="nav-link">Home</RouterLink>
+            <RouterLink to="/products" class="nav-link">Products</RouterLink>
+          </nav>
+        </div>
+      </header>
+
+      <main class="container app-main">
+        <RouterView />
+      </main>
+    </template>
 
     <div v-if="notifications.length > 0" class="toast-container">
       <div
