@@ -31,8 +31,8 @@ Tuyệt đối không tự ý cài thêm framework/thư viện thay thế ngoài
   - Cột `users.user_name` có chứa khoảng trắng (VD: `'sato kenji'`). **Không** đặt regex cấm khoảng trắng trên ô nhập `userName` khi đăng nhập (`SCR-01`).
 - **Cấm dùng:** `"Employee"`, `"USER"`, `"Nhân viên"` trong code hoặc DTO.
 - **Ma trận quyền cốt lõi:**
-  - **`STAFF`:** Xem/tạo/sửa bảng chấm công của **chính mình** (trong hạn khóa sổ); xem danh sách dự án tham gia và thành viên dự án. **Không** được xem/sửa dữ liệu người khác, **không** vào thống kê Man-hours, **không** xuất CSV, **không** tạo dự án hoặc thêm thành viên.
-  - **`MANAGER`:** Có toàn bộ quyền tự chấm công như `STAFF` + xem bảng chấm công của toàn bộ nhân viên ở chế độ **chỉ đọc (Read-only, cấm sửa thay)** + xem 3 bảng thống kê Man-hours + xuất CSV (`Shift-JIS`) + tạo dự án mới + thêm thành viên vào dự án.
+  - **`STAFF`:** Xem/tạo/sửa bảng chấm công của **chính mình** (trong hạn khóa sổ); xem danh sách dự án tham gia và thành viên dự án. **Không** được xem/sửa dữ liệu người khác, **không** vào thống kê Man-hours, **không** xuất CSV, **không** tạo dự án, thêm hoặc gỡ thành viên.
+  - **`MANAGER`:** Có toàn bộ quyền tự chấm công như `STAFF` + xem bảng chấm công của toàn bộ nhân viên ở chế độ **chỉ đọc (Read-only, cấm sửa thay)** + xem 3 bảng thống kê Man-hours + xuất CSV (`Shift-JIS`) + tạo dự án mới + thêm thành viên vào dự án + gỡ thành viên khỏi dự án (trừ manager dự án và chính mình).
 
 ### 3.2. Bản đồ 12 Màn hình & Popup chuẩn (`SCR-01 ~ SCR-06`, `POP-01 ~ POP-06`)
 
@@ -45,15 +45,15 @@ Mọi tên file, route, component và tài liệu phải ánh xạ đúng 12 mã
 | **`POP-01`** | Modal | Đăng ký chấm công ngày – Log Work (日別勤怠登録) | `STAFF`, `MANAGER` | `API-05, 06, 07` | Mở từ `SCR-02`; **chỉ dùng Tạo mới (`POST`)**; kèm Calendar Popup `POP-01A` |
 | **`SCR-03`** | Screen | Chỉnh sửa chấm công ngày (日別勤怠詳細・修正) | `STAFF`, `MANAGER` | `API-05, 06, 08` | **Chỉ dùng Chỉnh sửa (`PUT`)**; **KHÔNG có phân trang** |
 | **`SCR-04`** | Screen | Danh sách Dự án (プロジェクト一覧) | `STAFF`, `MANAGER` | `API-12` | Có phân trang; Card chỉ hiện `projectCode`, `projectName`, `memberCount`, `memberPreviews` |
-| **`POP-02`** | Modal | Chi tiết Dự án & Thành viên (プロジェクト詳細) | `STAFF`, `MANAGER` | `API-13` | Mở từ `SCR-04`; Manager thấy nút `+ メンバー追加` |
-| **`POP-03`** | Modal | Thêm thành viên vào Dự án (メンバーを追加する) | `MANAGER` | `API-15, 16` | Mở từ `POP-02`; Searchable Dropdown chọn nhân viên |
+| **`POP-02`** | Modal | Chi tiết Dự án & Thành viên (プロジェクト詳細) | `STAFF`, `MANAGER` | `API-13, 17` | Mở từ `SCR-04`; Manager thấy nút `+ メンバー追加` (disable khi dự án đã kết thúc) và nút gỡ thành viên (`API-17`: không gỡ manager, không gỡ chính mình) |
+| **`POP-03`** | Modal | Thêm thành viên vào Dự án (メンバーを追加する) | `MANAGER` | `API-15, 16` | Mở từ `POP-02`; Searchable Dropdown chọn nhân viên; dự án đã kết thúc không được thêm |
 | **`POP-04`** | Modal | Thêm mới Dự án (プロジェクトを追加する) | `MANAGER` | `API-14` | Mở từ `SCR-04`; **nhập tay bắt buộc** `projectCode` (<= 20 ký tự, `UNIQUE`) & `projectName` (<= 75 ký tự) |
 | **`SCR-05`** | Screen | Danh sách chấm công nhân viên (社員勤怠情報) | `MANAGER` | `API-04, 09` | Có phân trang; tìm theo Account; cột thao tác dùng nút **`詳細` (chỉ xem, không có `修正`)** |
 | **`POP-05`** | Modal | Chi tiết chấm công nhân viên (社員勤怠詳細) | `MANAGER` | `API-05` (`?userId=`) | Mở từ `SCR-05`; **Read-only 100%** |
 | **`SCR-06`** | Screen | Thống kê công sức – Man-hours (工数集計) | `MANAGER` | `API-09, 10` | Lọc theo `month` (`YYYY-MM`); liên động 2 chiều Phòng ban (`全社` mặc định) <-> Nhân viên; 3 Tab (`PROJECT_TASK`, `DEPT_TASK`, `DEPT_PROJECT`); có phân trang |
 | **`POP-06`** | Modal | Xác nhận xuất CSV (CSVファイル出力) | `MANAGER` | `API-11` | Mở từ `SCR-06`; file xuất `manhours_YYYYMM.csv` mã hóa `Shift-JIS` (`MS932`) |
 
-## 4. Quy tắc Nghiệp vụ Bất biến (BR-01 ~ BR-15)
+## 4. Quy tắc Nghiệp vụ Bất biến (BR-01 ~ BR-16)
 
 Xem chi tiết công thức và các test case bắt buộc tại `.agents/rules/01-business-rules.md`. Tóm tắt cốt lõi:
 - **BR-01:** Bước nhảy 10 phút (`% 10 == 0`).
@@ -62,6 +62,7 @@ Xem chi tiết công thức và các test case bắt buộc tại `.agents/rules
 - **BR-12:** Task lọc theo `department_id = currentUser.department_id OR department_id IS NULL`.
 - **BR-14:** Cấm ngày tương lai (`422 FUTURE_DATE_NOT_ALLOWED`); khóa sổ tháng `M` sau `23:59:59` ngày `01` tháng `M+1` theo giờ `Asia/Ho_Chi_Minh` (`422 MONTH_LOCKED`).
 - **BR-15:** Xuất CSV `GET /api/v1/reports/man-hours/export` mã hóa `Charset.forName("MS932")`.
+- **BR-16:** Chỉ chấm công (`API-07`, `API-08`) vào dự án mình đang là thành viên active (`project_members.deleted_at IS NULL`), áp dụng cả `STAFF` lẫn `MANAGER`; sai -> `400 VALIDATION_ERROR`. Người bị gỡ khỏi dự án (`API-17`) không chọn được dự án đó cho dòng mới, giờ công cũ vẫn giữ; khi sửa ngày cũ (`API-08`) được giữ/chỉnh các dòng đã có sẵn của dự án đó.
 
 ## 5. Quy ước Kỹ thuật API, Database & Design System
 
@@ -71,7 +72,7 @@ Xem chi tiết công thức và các test case bắt buộc tại `.agents/rules
 - **Entity Base:** Kế thừa trực tiếp `BaseEntity.java` **đã được sửa sẵn** trong repo (chứa `createdAt`, `updatedAt`, `deletedAt` và không có `@Id`). Mỗi Entity tự khai báo `@Id` khớp tên cột PK trong `attendance_db`.
 - **Soft Delete (8 bảng):** Mọi truy vấn bắt buộc lọc `deleted_at IS NULL`.
 - **Kiểu giờ trong `daily_logs`:** DB lưu `DATETIME` (`LocalDateTime`), API truyền `"HH:mm"`.
-- **Transaction:** Lưu `daily_logs` + `daily_log_details` (`API-07`, `API-08`) và tạo `projects` + `project_members` (`API-14`) bắt buộc bọc `@Transactional`.
+- **Transaction:** Lưu `daily_logs` + `daily_log_details` (`API-07`, `API-08`), tạo `projects` + `project_members` (`API-14`), thêm / gỡ thành viên dự án (`API-16`, `API-17`) bắt buộc bọc `@Transactional`.
 - **Mã `errorCode` chuẩn:** `VALIDATION_ERROR` (400), `EFFORT_MISMATCH` (400), `INVALID_CREDENTIALS` (401), `UNAUTHORIZED` (401), `FORBIDDEN_ACCESS` (403), `RESOURCE_NOT_FOUND` (404), `DUPLICATE_WORK_DATE` (409), `DUPLICATE_PROJECT_CODE` (409), `DUPLICATE_PROJECT_MEMBER` (409), `MONTH_LOCKED` (422), `FUTURE_DATE_NOT_ALLOWED` (422), `INTERNAL_SERVER_ERROR` (500).
 
 ## 6. Bản đồ Tài liệu Tham chiếu trong Repository
@@ -80,7 +81,7 @@ Xem chi tiết công thức và các test case bắt buộc tại `.agents/rules
 - `.agents/rules/01-business-rules.md` — Chi tiết công thức tính giờ, validation, khóa sổ và Shift-JIS.
 - `.agents/rules/02-backend-springboot.md` — Quy chuẩn phân tầng `com.project.app` (Java 21 / Spring Boot 3.3.5).
 - `.agents/rules/03-frontend-vue3.md` — Quy chuẩn Vue 3 `<script setup>`, Pinia, Axios, CSS Variables.
-- `docs/01-api-contract-and-errors.md` — Đặc tả đầy đủ 16 API (`/api/v1/...`, bọc `ApiResponse<T>`) và bảng mã lỗi.
+- `docs/01-api-contract-and-errors.md` — Đặc tả đầy đủ 17 API (`/api/v1/...`, bọc `ApiResponse<T>`) và bảng mã lỗi.
 - `docs/02-design-system.md` — Chi tiết token giao diện ánh xạ trực tiếp vào `main.css`.
 - `docs/03-db-reference.md` — Tóm tắt 8 bảng MySQL (`attendance_db`), khóa chính/ngoại/unique key.
 - `docs/screens/<SCREEN_ID>-*.md` — Đặc tả chi tiết riêng của màn hình/popup đang được giao.

@@ -18,7 +18,7 @@
 - **Bước 1 — Đọc ngữ cảnh:** AI đọc file spec của màn đang làm, `docs/01-api-contract-and-errors.md`, `docs/03-db-reference.md` và kiểm tra file base hiện có.
 - **Bước 2 — Trình bày kế hoạch & luồng trước khi code:** AI **phải** trình bày bằng tiếng Việt trước khi sửa/tạo code:
   - Luồng `UI -> API -> Controller -> Service -> Repository -> MySQL`.
-  - Các `BR-01 ~ BR-15` và `errorCode` cần kiểm tra.
+  - Các `BR-01 ~ BR-16` và `errorCode` cần kiểm tra.
   - Danh sách file dự kiến tạo/sửa.
   - **Bạn xác nhận xong mới cho AI viết code.**
 - **Bước 3 — Code đúng phạm vi:** Chỉ tạo/sửa file thuộc màn/chức năng được giao; giữ code gọn, rõ, dễ đọc; viết Unit Test cho logic tính giờ/validation.
