@@ -1,15 +1,22 @@
 package com.project.app.controller;
 
 import com.project.app.common.response.ApiResponse;
+import com.project.app.dto.request.AddProjectMembersRequest;
+import com.project.app.dto.response.AddProjectMembersResponse;
 import com.project.app.dto.response.ProjectDetailResponse;
 import com.project.app.dto.response.ProjectListResponse;
+import com.project.app.dto.response.RemoveProjectMemberResponse;
 import com.project.app.service.ProjectService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -27,10 +34,11 @@ public class ProjectController {
     public ResponseEntity<ApiResponse<ProjectListResponse>> getProjects(
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) Boolean isActive,
+            @RequestParam(required = false) Boolean memberOnly,
             @RequestParam(defaultValue = "1") Integer page,
             @RequestParam(required = false) Integer size) {
         return ResponseEntity.ok(ApiResponse.ok(
-                projectService.getProjects(keyword, isActive, page, size)));
+                projectService.getProjects(keyword, isActive, memberOnly, page, size)));
     }
 
     @GetMapping("/{projectId}")
@@ -38,5 +46,25 @@ public class ProjectController {
     public ResponseEntity<ApiResponse<ProjectDetailResponse>> getProjectDetail(
             @PathVariable Long projectId) {
         return ResponseEntity.ok(ApiResponse.ok(projectService.getProjectDetail(projectId)));
+    }
+
+    @PostMapping("/{projectId}/members")
+    @Operation(summary = "API-16: Add members to a project (POP-03)")
+    public ResponseEntity<ApiResponse<AddProjectMembersResponse>> addMembers(
+            @PathVariable Long projectId,
+            @Valid @RequestBody AddProjectMembersRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                "Members added successfully",
+                projectService.addMembers(projectId, request)));
+    }
+
+    @DeleteMapping("/{projectId}/members/{userId}")
+    @Operation(summary = "API-17: Remove (soft delete) a member from a project (POP-02)")
+    public ResponseEntity<ApiResponse<RemoveProjectMemberResponse>> removeMember(
+            @PathVariable Long projectId,
+            @PathVariable Long userId) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                "Member removed successfully",
+                projectService.removeMember(projectId, userId)));
     }
 }
