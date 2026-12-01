@@ -6,7 +6,7 @@
 
 * **Loại:** Modal (Parent: `POP-02` – Popup Chi tiết Dự án / `プロジェクト詳細`, mở từ `SCR-04`)
 
-* **Role được phép:** Chỉ `MANAGER` (`上司`)
+* **Role được phép:** Chỉ `MANAGER` (`上司`) **đồng thời là manager của dự án** (`project_members.is_manager = true`, đang active — luôn là người tạo dự án). `MANAGER` khác chỉ xem dự án trên `POP-02`, không thấy nút mở `POP-03`.
 
 * **Route (nếu là Main Screen):** Không áp dụng (Modal mở đè trên `POP-02`)
 
@@ -35,13 +35,13 @@
 
   * **Trường chọn nhân viên (`selectedUserId`):**
 
-    * Nhãn **`社員`** kèm badge **`必須`**.
+    * Nhãn **`社員`** kèm dấu **`*`** màu đỏ (trường bắt buộc).
 
     * Ô chọn / tìm kiếm (Searchable Dropdown, placeholder `社員を選択または検索...`): gõ tài khoản hoặc họ tên để lọc, chọn bằng chuột hoặc phím `↑` / `↓` + `Enter`. Mỗi dòng hiển thị `userName (fullname)` và `departmentName`. Danh sách rỗng hiển thị `追加できる社員がいません`; không khớp từ khóa hiển thị `該当する社員がいません`.
 
     * Dòng chữ mô tả nhỏ ngay bên dưới ô chọn: `プロジェクトに参加させる社員を選択してください。`
 
-    * Không có ô chọn quyền: thành viên mới luôn được thêm với `isManager = false`.
+    * Không có ô chọn quyền: thành viên mới luôn được thêm với `isManager = false` (BE từ chối `isManager = true` bằng `400 VALIDATION_ERROR`).
 
   * **Khu vực nút bấm ở cuối form:**
 
@@ -51,7 +51,7 @@
 
 * **Luồng điều hướng:**
 
-  * Từ `POP-02` (`プロジェクト詳細`), `MANAGER` bấm nút **`+ メンバー追加`** -> mở `POP-03` kèm `projectId` hiện tại. Nếu dự án đã kết thúc (`isActive = false`) thì nút này bị disable trên `POP-02` nên không mở được `POP-03`.
+  * Từ `POP-02` (`プロジェクト詳細`), manager của dự án bấm nút **`+ メンバー追加`** -> mở `POP-03` kèm `projectId` hiện tại. Nếu dự án đã kết thúc (`isActive = false`) thì nút này bị disable trên `POP-02` nên không mở được `POP-03`.
 
   * Chọn nhân viên ở ô **`社員`** rồi bấm **`+ 追加`** -> validate phía client -> gọi `API-16` -> nếu thành công: đóng `POP-03`, hiển thị `notifySuccess` (`メンバーを追加しました。`), reload chi tiết dự án trên `POP-02` (`API-13`) và cập nhật card dự án trên `SCR-04` (`API-12`).
 
@@ -73,7 +73,7 @@
 
   * `RESOURCE_NOT_FOUND` / `404 Not Found`: Không tìm thấy dự án hoặc nhân viên -> hiển thị thông báo qua `useNotification` (`プロジェクトまたは社員が見つかりませんでした。`). Nếu lỗi xảy ra khi tải danh sách (`API-15`) thì đóng modal.
 
-  * `FORBIDDEN_ACCESS` / `403 Forbidden`: Tài khoản không phải `MANAGER` -> hiển thị thông báo lỗi qua `useNotification` và đóng modal.
+  * `FORBIDDEN_ACCESS` / `403 Forbidden`: Tài khoản không phải `MANAGER`, hoặc không phải manager của dự án -> hiển thị thông báo lỗi qua `useNotification` và đóng modal.
 
   * `UNAUTHORIZED` / `401 Unauthorized`: Phiên hết hạn -> `axiosClient.ts` tự xóa `accessToken` và điều hướng về `/login`; modal không xử lý riêng.
 
