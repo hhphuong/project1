@@ -1,5 +1,6 @@
 package com.project.app.mapper;
 
+import com.project.app.dto.response.CreateProjectResponse;
 import com.project.app.dto.response.MemberPreviewResponse;
 import com.project.app.dto.response.ProjectDetailResponse;
 import com.project.app.dto.response.ProjectMemberResponse;
@@ -64,6 +65,16 @@ public class ProjectMapper {
                 .isManager(currentUserIsManager)
                 .memberCount(safeMembers.size())
                 .memberPreviews(previews)
+                .build();
+    }
+
+    /** API-14: kết quả tạo dự án (POP-04). */
+    public CreateProjectResponse toCreateResponse(Project project) {
+        return CreateProjectResponse.builder()
+                .projectId(project.getProjectId())
+                .projectCode(project.getProjectCode())
+                .projectName(project.getProjectName())
+                .isActive(Boolean.TRUE.equals(project.getIsActive()))
                 .build();
     }
 

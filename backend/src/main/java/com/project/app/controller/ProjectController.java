@@ -2,7 +2,9 @@ package com.project.app.controller;
 
 import com.project.app.common.response.ApiResponse;
 import com.project.app.dto.request.AddProjectMembersRequest;
+import com.project.app.dto.request.CreateProjectRequest;
 import com.project.app.dto.response.AddProjectMembersResponse;
+import com.project.app.dto.response.CreateProjectResponse;
 import com.project.app.dto.response.ProjectDetailResponse;
 import com.project.app.dto.response.ProjectListResponse;
 import com.project.app.dto.response.RemoveProjectMemberResponse;
@@ -11,6 +13,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -46,6 +49,15 @@ public class ProjectController {
     public ResponseEntity<ApiResponse<ProjectDetailResponse>> getProjectDetail(
             @PathVariable Long projectId) {
         return ResponseEntity.ok(ApiResponse.ok(projectService.getProjectDetail(projectId)));
+    }
+
+    @PostMapping
+    @Operation(summary = "API-14: Create a new project; creator becomes project manager (POP-04)")
+    public ResponseEntity<ApiResponse<CreateProjectResponse>> createProject(
+            @Valid @RequestBody CreateProjectRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(
+                "Project created successfully",
+                projectService.createProject(request)));
     }
 
     @PostMapping("/{projectId}/members")

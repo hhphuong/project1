@@ -1,7 +1,9 @@
 package com.project.app.service;
 
 import com.project.app.dto.request.AddProjectMembersRequest;
+import com.project.app.dto.request.CreateProjectRequest;
 import com.project.app.dto.response.AddProjectMembersResponse;
+import com.project.app.dto.response.CreateProjectResponse;
 import com.project.app.dto.response.ProjectDetailResponse;
 import com.project.app.dto.response.ProjectListResponse;
 import com.project.app.dto.response.RemoveProjectMemberResponse;
@@ -22,6 +24,13 @@ public interface ProjectService {
 
     /** API-13: chi tiết dự án & danh sách thành viên (POP-02). */
     ProjectDetailResponse getProjectDetail(Long projectId);
+
+    /**
+     * API-14: tạo dự án mới (POP-04). Chỉ MANAGER.
+     * Trùng projectCode (kể cả dự án đã xóa mềm, do UNIQUE toàn bảng) -> 409 DUPLICATE_PROJECT_CODE.
+     * Cùng 1 transaction: lưu projects (is_active = true) + thêm người tạo vào project_members (is_manager = true).
+     */
+    CreateProjectResponse createProject(CreateProjectRequest request);
 
     /**
      * API-16: thêm thành viên vào dự án (POP-03). Chỉ MANAGER, dự án phải đang hoạt động.
