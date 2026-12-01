@@ -46,6 +46,15 @@ const router = createRouter({
       component: () => import('@/views/ProductListView.vue'),
     },
     {
+      path: '/projects',
+      name: 'projects',
+      component: () => import('@/views/ProjectListView.vue'),
+      meta: {
+        requiresAuth: true,
+        roles: ['STAFF', 'MANAGER'],
+      },
+    },
+    {
       path: '/manager/attendance',
       name: 'manager-attendance',
       component: () => import('@/views/ManagerAttendanceView.vue'),

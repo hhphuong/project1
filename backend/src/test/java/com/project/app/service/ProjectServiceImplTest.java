@@ -4,6 +4,8 @@ import com.project.app.common.exception.BusinessException;
 import com.project.app.common.exception.ErrorCode;
 import com.project.app.common.exception.ResourceNotFoundException;
 import com.project.app.dto.response.ProjectDetailResponse;
+import com.project.app.dto.response.ProjectListResponse;
+import com.project.app.dto.response.ProjectSummaryResponse;
 import com.project.app.entity.Department;
 import com.project.app.entity.Project;
 import com.project.app.entity.ProjectMember;
@@ -15,12 +17,17 @@ import com.project.app.repository.ProjectRepository;
 import com.project.app.security.CurrentUser;
 import com.project.app.security.CurrentUserProvider;
 import com.project.app.service.impl.ProjectServiceImpl;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 
 import java.util.List;
@@ -28,7 +35,10 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -135,6 +145,130 @@ class ProjectServiceImplTest {
         ProjectDetailResponse result = projectService.getProjectDetail(PROJECT_ID);
 
         assertThat(result.getMembers()).isEmpty();
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // API-12: getProjects (SCR-04)
+    // ---------------------------------------------------------------------------------------------
+
+    @Test
+    void getProjects_shouldFilterByCurrentUser_whenStaff() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(STAFF);
+        when(projectRepository.searchProjects(eq(2L), isNull(), isNull(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(project()), PageRequest.of(0, 6), 1));
+        when(projectMemberRepository.findActiveMembersWithUserByProjectIds(List.of(PROJECT_ID)))
+                .thenReturn(List.of(
+                        member(1L, "sato kenji", "佐藤 健司", true),
+                        member(2L, "suzuki haruka", "鈴木 春香", false)));
+
+        ProjectListResponse result = projectService.getProjects(null, null, 1, 6);
+
+        assertThat(result.isCanCreateProject()).isFalse();
+        assertThat(result.getProjects()).hasSize(1);
+        ProjectSummaryResponse card = result.getProjects().get(0);
+        assertThat(card.getProjectId()).isEqualTo(PROJECT_ID);
+        assertThat(card.getProjectCode()).isEqualTo("PRJ-001");
+        assertThat(card.isActive()).isTrue();
+        assertThat(card.isManager()).isFalse();
+        assertThat(card.getMemberCount()).isEqualTo(2);
+        assertThat(card.getMemberPreviews()).extracting("fullname")
+                .containsExactly("佐藤 健司", "鈴木 春香");
+        assertThat(result.getPagination().getPage()).isEqualTo(1);
+        assertThat(result.getPagination().getSize()).isEqualTo(6);
+        assertThat(result.getPagination().getTotalElements()).isEqualTo(1);
+        assertThat(result.getPagination().getTotalPages()).isEqualTo(1);
+    }
+
+    @Test
+    void getProjects_shouldNotFilterByMember_andAllowCreate_whenManager() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
+        when(projectRepository.searchProjects(isNull(), isNull(), isNull(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(project()), PageRequest.of(0, 6), 1));
+        when(projectMemberRepository.findActiveMembersWithUserByProjectIds(List.of(PROJECT_ID)))
+                .thenReturn(List.of(member(1L, "sato kenji", "佐藤 健司", true)));
+
+        ProjectListResponse result = projectService.getProjects(null, null, 1, 6);
+
+        assertThat(result.isCanCreateProject()).isTrue();
+        assertThat(result.getProjects().get(0).isManager()).isTrue();
+    }
+
+    @Test
+    void getProjects_shouldLimitPreviewsToThree_butCountAllMembers() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
+        when(projectRepository.searchProjects(isNull(), isNull(), isNull(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(project()), PageRequest.of(0, 6), 1));
+        when(projectMemberRepository.findActiveMembersWithUserByProjectIds(List.of(PROJECT_ID)))
+                .thenReturn(List.of(
+                        member(1L, "a", "佐藤 健司", false),
+                        member(2L, "b", "鈴木 春香", false),
+                        member(3L, "c", "高橋 一郎", false),
+                        member(4L, "d", "田中 花子", false),
+                        member(5L, "e", "伊藤 次郎", false)));
+
+        ProjectSummaryResponse card = projectService.getProjects(null, null, 1, 6).getProjects().get(0);
+
+        assertThat(card.getMemberCount()).isEqualTo(5);
+        assertThat(card.getMemberPreviews()).hasSize(3);
+        assertThat(card.isManager()).isFalse();
+    }
+
+    @Test
+    void getProjects_shouldTrimKeyword_escapeLikeChars_andPassIsActive() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
+        when(projectRepository.searchProjects(isNull(), eq("A!_1!%"), eq(Boolean.FALSE), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(1, 6), 0));
+
+        ProjectListResponse result = projectService.getProjects("  A_1%  ", false, 2, 6);
+
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(projectRepository).searchProjects(isNull(), eq("A!_1!%"), eq(Boolean.FALSE),
+                pageableCaptor.capture());
+        assertThat(pageableCaptor.getValue().getPageNumber()).isEqualTo(1);
+        assertThat(pageableCaptor.getValue().getPageSize()).isEqualTo(6);
+        assertThat(pageableCaptor.getValue().getSort().getOrderFor("projectCode")).isNotNull();
+
+        assertThat(result.getProjects()).isEmpty();
+        verify(projectMemberRepository, never()).findActiveMembersWithUserByProjectIds(any());
+    }
+
+    @Test
+    void getProjects_shouldTreatBlankKeywordAsNoFilter_andUseDefaultSize() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
+        when(projectRepository.searchProjects(isNull(), isNull(), isNull(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 10), 0));
+
+        ProjectListResponse result = projectService.getProjects("   ", null, null, null);
+
+        assertThat(result.getPagination().getPage()).isEqualTo(1);
+        assertThat(result.getPagination().getSize()).isEqualTo(10);
+        assertThat(result.getPagination().getTotalPages()).isZero();
+    }
+
+    @Test
+    void getProjects_shouldThrowValidationError_whenKeywordTooLong() {
+        String longKeyword = "a".repeat(101);
+
+        assertValidationError(() -> projectService.getProjects(longKeyword, null, 1, 6));
+        verify(projectRepository, never()).searchProjects(any(), any(), any(), any());
+    }
+
+    @Test
+    void getProjects_shouldThrowValidationError_whenPageOrSizeInvalid() {
+        assertValidationError(() -> projectService.getProjects(null, null, 0, 6));
+        assertValidationError(() -> projectService.getProjects(null, null, 1, 0));
+        assertValidationError(() -> projectService.getProjects(null, null, 1, 101));
+        verify(projectRepository, never()).searchProjects(any(), any(), any(), any());
+    }
+
+    private void assertValidationError(ThrowingCallable call) {
+        assertThatThrownBy(call)
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException businessEx = (BusinessException) ex;
+                    assertThat(businessEx.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(businessEx.getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR);
+                });
     }
 
     private Project project() {

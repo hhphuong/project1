@@ -1,0 +1,137 @@
+import { computed, ref } from 'vue';
+import { defineStore } from 'pinia';
+import { projectApi } from '@/api/projectApi';
+import type { PaginationMeta } from '@/types/api';
+import type { ProjectListResponse, ProjectSummary } from '@/types/project';
+
+/** SCR-04: lưới 3 cột x 2 hàng. */
+export const PROJECT_PAGE_SIZE = 6;
+export const PROJECT_KEYWORD_MAX_LENGTH = 100;
+
+export const useProjectStore = defineStore('project', () => {
+  /** Từ khóa đã áp dụng (đã trim) — giữ nguyên khi chuyển trang. */
+  const keyword = ref<string>('');
+  const page = ref<number>(1);
+  const size = ref<number>(PROJECT_PAGE_SIZE);
+
+  const listData = ref<ProjectListResponse | null>(null);
+  const loading = ref<boolean>(false);
+  const error = ref<string | null>(null);
+  /** Dự án được chọn từ gợi ý combobox -> lưới chỉ hiện đúng 1 card này (null = hiện theo API-12). */
+  const selectedProject = ref<ProjectSummary | null>(null);
+
+  let requestSeq = 0;
+
+  const projects = computed<ProjectSummary[]>(() =>
+    selectedProject.value ? [selectedProject.value] : (listData.value?.projects ?? []),
+  );
+  const canCreateProject = computed<boolean>(() => listData.value?.canCreateProject ?? false);
+  const pagination = computed<PaginationMeta>(() => {
+    if (selectedProject.value) {
+      return { page: 1, size: size.value, totalElements: 1, totalPages: 1 };
+    }
+    return (
+      listData.value?.pagination ?? {
+        page: page.value,
+        size: size.value,
+        totalElements: 0,
+        totalPages: 0,
+      }
+    );
+  });
+  /** Lưới đang bị thu hẹp (theo keyword hoặc theo 1 dự án đã chọn). */
+  const isFiltered = computed<boolean>(() => !!keyword.value || selectedProject.value !== null);
+
+  /**
+   * Gọi API-12 với keyword/page hiện tại. Chỉ kết quả của request mới nhất được áp dụng
+   * (tránh kết quả cũ ghi đè khi người dùng gõ/chuyển trang nhanh). Lỗi được ném lại cho view.
+   */
+  async function fetchProjects(): Promise<void> {
+    const seq = ++requestSeq;
+    loading.value = true;
+    error.value = null;
+    try {
+      const result = await projectApi.getProjects({
+        keyword: keyword.value || undefined,
+        page: page.value,
+        size: size.value,
+      });
+      if (seq === requestSeq) {
+        listData.value = result;
+      }
+    } catch (err) {
+      if (seq === requestSeq) {
+        error.value = err instanceof Error ? err.message : 'プロジェクト一覧の取得に失敗しました';
+        throw err;
+      }
+    } finally {
+      if (seq === requestSeq) {
+        loading.value = false;
+      }
+    }
+  }
+
+  async function search(rawKeyword: string): Promise<void> {
+    selectedProject.value = null;
+    keyword.value = rawKeyword.trim().slice(0, PROJECT_KEYWORD_MAX_LENGTH);
+    page.value = 1;
+    await fetchProjects();
+  }
+
+  /** Chọn 1 gợi ý trong combobox -> lưới chỉ hiện card của dự án đó (không gọi thêm API). */
+  function selectProject(project: ProjectSummary): void {
+    requestSeq += 1; // bỏ qua kết quả của request lọc lưới đang chạy dở (nếu có)
+    loading.value = false;
+    error.value = null;
+    selectedProject.value = project;
+  }
+
+  async function changePage(newPage: number): Promise<void> {
+    if (selectedProject.value) {
+      return;
+    }
+    const totalPages = pagination.value.totalPages;
+    if (newPage < 1 || (totalPages > 0 && newPage > totalPages) || newPage === page.value) {
+      return;
+    }
+    page.value = newPage;
+    await fetchProjects();
+  }
+
+  /** Bỏ mọi bộ lọc; chỉ gọi lại API khi lưới thật sự đang bị thu hẹp hoặc đang lỗi. */
+  async function clearSearch(): Promise<void> {
+    if (!isFiltered.value && !error.value && listData.value) {
+      return;
+    }
+    await search('');
+  }
+
+  /** Mở màn hình: luôn bắt đầu lại từ trang 1, không lọc. */
+  async function initialize(): Promise<void> {
+    selectedProject.value = null;
+    keyword.value = '';
+    page.value = 1;
+    listData.value = null;
+    await fetchProjects();
+  }
+
+  return {
+    keyword,
+    page,
+    size,
+    listData,
+    loading,
+    error,
+    selectedProject,
+    projects,
+    canCreateProject,
+    pagination,
+    isFiltered,
+    fetchProjects,
+    search,
+    selectProject,
+    changePage,
+    clearSearch,
+    initialize,
+  };
+});

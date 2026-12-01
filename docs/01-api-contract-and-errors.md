@@ -286,7 +286,10 @@
 
 #### `API-12` — Lấy danh sách dự án tham gia (`GET /api/v1/projects`)
 - **Role:** `MANAGER`, `STAFF`
-- **Query Params:** `isActive` (`Boolean`, mặc định `true`), `page` (mặc định `1`), `size` (mặc định `10`).
+- **Query Params:**
+  - `keyword`: `String` (tùy chọn, tối đa 100 ký tự) — trim, tìm `projectName LIKE %keyword%` không phân biệt hoa/thường (BE escape `%`, `_`). Rỗng = không lọc.
+  - `isActive`: `Boolean` (tùy chọn) — **không truyền = trả cả dự án đang hoạt động và đã kết thúc**; `true`/`false` để lọc theo trạng thái.
+  - `page` (mặc định `1`), `size` (mặc định `10`, tối đa `100`; `SCR-04` dùng `6`).
 - **Response `200 OK` (`ApiResponse.data`):**
   ```json
   {
@@ -307,7 +310,12 @@
     "pagination": { "page": 1, "size": 10, "totalElements": 12, "totalPages": 2 }
   }
   ```
-- **Lưu ý BE:** `canCreateProject = (currentUser.role == "MANAGER")`.
+- **Lưu ý BE:**
+  - `canCreateProject = (currentUser.role == "MANAGER")`.
+  - Phạm vi: `STAFF` chỉ nhận dự án mình đang tham gia (`project_members.deleted_at IS NULL`); `MANAGER` nhận toàn bộ dự án `deleted_at IS NULL`. Sắp xếp `projectCode ASC`.
+  - `isManager`: currentUser có `project_members.is_manager = true` trong dự án đó.
+  - `memberCount` đếm thành viên active; `memberPreviews` tối đa **3** người (ưu tiên `isManager`, rồi `userName`).
+- **Lỗi:** `400 VALIDATION_ERROR` (`page < 1`, `size` ngoài `1..100`, `keyword` > 100 ký tự), `401 UNAUTHORIZED`.
 
 #### `API-13` — Xem chi tiết dự án & thành viên (`GET /api/v1/projects/{projectId}`)
 - **Role:** `MANAGER`, `STAFF`
