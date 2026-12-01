@@ -21,17 +21,17 @@
 
 - **Tái sử dụng từ Source Base:** `BaseButton`, `useNotification`, `ApiResponse<T>`, class `.card` / `.form-input` / `.badge` trong `main.css`.
 - **Khu vực Filter / Header:**
-  - Icon thêm thư mục/dự án ở bên trái, tiêu đề modal: **`プロジェクトを追加する`**.
+  - Icon thêm thư mục/dự án ở bên trái, tiêu đề modal: **`プロジェクトを追加`** (đồng bộ cách đặt tên với `POP-03` `メンバーを追加`).
   - Nút đóng **`×`** ở góc trên bên phải modal.
 - **Khu vực chính (Form / Table / Cards):**
   - **Trường 1 – Tên dự án (`projectName`):** Nhãn **`プロジェクト名`** kèm badge **`必須`**, ô nhập liệu (`.form-input`), placeholder ví dụ: `例：勤怠管理システム開発`.
   - **Trường 2 – Mã dự án (`projectCode`):** Nhãn **`プロジェクトコード`** kèm badge **`必須`**, ô nhập liệu (`.form-input`), placeholder ví dụ: `例：BBC123`.
   - **Khu vực nút bấm ở cuối form:**
     - Nút hủy: **`キャンセル`** (`BaseButton` kiểu secondary).
-    - Nút xác nhận lưu: **`+ 追加する`** (`BaseButton` kiểu primary màu xanh đậm — chỉ hiển thị cho `MANAGER`, bị disable khi đang gửi request).
+    - Nút xác nhận lưu: **`+ 追加`** (`BaseButton` kiểu primary màu xanh đậm — chỉ hiển thị cho `MANAGER`, bị disable khi đang gửi request).
 - **Luồng điều hướng:**
   - Từ màn hình cha `SCR-04` (`プロジェクト一覧画面`), `MANAGER` bấm nút **`+ 新規プロジェクト`** -> mở `POP-04` với form trống.
-  - Bấm **`+ 追加する`** -> validate phía client -> gọi API tạo dự án -> nếu thành công: tự động đóng `POP-04`, reload danh sách dự án trên `SCR-04` (`API-12`) và hiển thị thông báo thành công qua `notifySuccess`.
+  - Bấm **`+ 追加`** -> validate phía client -> gọi API tạo dự án -> nếu thành công: tự động đóng `POP-04`, reload danh sách dự án trên `SCR-04` (`API-12`) và hiển thị thông báo thành công qua `notifySuccess`.
   - Bấm **`キャンセル`**, bấm icon **`×`**, hoặc nhấn `Esc` -> không lưu dữ liệu, đóng `POP-04` và giữ nguyên trạng thái của `SCR-04`.
 
 ## 4. Validation & Trạng thái UI
@@ -50,4 +50,4 @@
   - `FORBIDDEN_ACCESS` / `403 Forbidden`: Khi tài khoản không phải `MANAGER` -> hiển thị thông báo lỗi qua `useNotification` và đóng modal.
   - `UNAUTHORIZED` / `401 Unauthorized`: Phiên hết hạn -> xóa state auth và điều hướng về `/login`.
   - Lỗi mạng / `5xx`: Hiển thị thông báo qua `useNotification`, giữ nguyên dữ liệu đã nhập trong form.
-- **Trạng thái màn hình:** Default (form mở sẵn với `projectName` và `projectCode` rỗng), Loading (đang submit API, disable nút `+ 追加する` và `キャンセル`), Validation Error (hiển thị lỗi bắt buộc/định dạng ngay trên trường tương ứng, giữ nguyên giá trị nhập), Error (hiển thị lỗi từ BE/mạng mà vẫn giữ nguyên giá trị đã nhập).
+- **Trạng thái màn hình:** Default (form mở sẵn với `projectName` và `projectCode` rỗng), Loading (đang submit API, disable nút `+ 追加` và `キャンセル`), Validation Error (hiển thị lỗi bắt buộc/định dạng ngay trên trường tương ứng, giữ nguyên giá trị nhập), Error (hiển thị lỗi từ BE/mạng mà vẫn giữ nguyên giá trị đã nhập).

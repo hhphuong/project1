@@ -7,7 +7,7 @@ import { ApiClientError } from '@/types/api';
 import type { CreateProjectResponse } from '@/types/project';
 
 /**
- * POP-04: Thêm mới Dự án (プロジェクトを追加する). Chỉ MANAGER, mở từ SCR-04.
+ * POP-04: Thêm mới Dự án (プロジェクトを追加). Chỉ MANAGER, mở từ SCR-04.
  * Thành công -> emit `created` (cha đóng popup, reload SCR-04 và notifySuccess).
  * Lỗi 4xx/5xx -> giữ nguyên dữ liệu đã nhập.
  */
@@ -216,7 +216,7 @@ onBeforeUnmount(() => {
               <line x1="9" y1="14" x2="15" y2="14" />
             </svg>
           </span>
-          <h2 id="pop04-modal-title" class="modal-title">プロジェクトを追加する</h2>
+          <h2 id="pop04-modal-title" class="modal-title">プロジェクトを追加</h2>
         </div>
 
         <button
@@ -312,7 +312,7 @@ onBeforeUnmount(() => {
             loading-text="追加中..."
           >
             <span aria-hidden="true">＋</span>
-            <span>追加する</span>
+            <span>追加</span>
           </BaseButton>
         </div>
       </div>
