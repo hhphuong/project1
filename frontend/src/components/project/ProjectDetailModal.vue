@@ -6,11 +6,19 @@ import BaseButton from '@/components/common/BaseButton.vue';
 import { useNotification } from '@/composables/useNotification';
 import { useAuthStore } from '@/stores/authStore';
 import { ApiClientError } from '@/types/api';
-import type { ProjectDetailResponse, ProjectMember } from '@/types/project';
+import type {
+  CreateProjectResponse,
+  EditableProject,
+  ProjectDetailResponse,
+  ProjectMember,
+} from '@/types/project';
 
 /**
  * POP-02: Chi tiết Dự án & Thành viên (プロジェクト詳細).
- * Dùng chung cho STAFF và MANAGER; nút `+ メンバー追加` chỉ hiện khi API trả canAddMember = true.
+ * Dùng chung cho STAFF và MANAGER. MANAGER xem mọi dự án; chỉ manager của dự án
+ * (canAddMember = canManageProject = true) mới thấy `+ メンバー追加` và nút gỡ thành viên.
+ * Manager của dự án (canManageProject) thấy thêm `編集` (POP-04 chế độ sửa, API-18)
+ * và `プロジェクトを終了` / `再開` (API-19).
  */
 interface Props {
   open: boolean;
@@ -27,6 +35,8 @@ const emit = defineEmits<{
   (e: 'close'): void;
   (e: 'add-member', projectId: number): void;
   (e: 'member-removed', projectId: number): void;
+  (e: 'edit', project: EditableProject): void;
+  (e: 'status-changed', project: CreateProjectResponse): void;
 }>();
 
 const { notifyError, notifySuccess } = useNotification();
@@ -41,6 +51,12 @@ let requestSeq = 0;
 /** API-17: thành viên đang chờ xác nhận gỡ (null = hộp xác nhận đang đóng). */
 const removeTarget = ref<ProjectMember | null>(null);
 const removing = ref<boolean>(false);
+
+/** API-19: thao tác đang chờ xác nhận (null = hộp xác nhận đang đóng). */
+type StatusAction = 'close' | 'reopen';
+const statusAction = ref<StatusAction | null>(null);
+const changingStatus = ref<boolean>(false);
+const busy = computed<boolean>(() => removing.value || changingStatus.value);
 
 /** Bảng màu avatar; chọn theo userId để cùng một người luôn cùng màu. */
 const AVATAR_TONES = [
@@ -116,22 +132,25 @@ watch(
       detail.value = null;
       removeTarget.value = null;
       removing.value = false;
+      statusAction.value = null;
+      changingStatus.value = false;
     }
   },
   { immediate: true },
 );
 
 function handleClose(): void {
-  if (removing.value) {
+  if (busy.value) {
     return;
   }
   removeTarget.value = null;
+  statusAction.value = null;
   emit('close');
 }
 
 /**
- * Nút gỡ chỉ hiện cho MANAGER (canAddMember), không áp dụng cho thành viên là manager dự án
- * và không áp dụng cho chính mình (BE cũng chặn cả 2 trường hợp bằng 400).
+ * Nút gỡ chỉ hiện cho manager của dự án (canAddMember), không áp dụng cho thành viên là manager dự án
+ * và không áp dụng cho chính mình (BE chặn bằng 403 / 400).
  */
 function canRemove(member: ProjectMember): boolean {
   return !!detail.value?.canAddMember && !member.isManager && member.userId !== currentUserId.value;
@@ -199,13 +218,90 @@ function handleAddMember(): void {
   }
 }
 
+/** Manager dự án bấm `編集` -> cha mở POP-04 chế độ sửa (chỉ khi dự án đang hoạt động). */
+function handleEdit(): void {
+  const current = detail.value;
+  if (!current || !current.canManageProject || !current.isActive) {
+    return;
+  }
+  emit('edit', {
+    projectId: current.projectId,
+    projectCode: current.projectCode,
+    projectName: current.projectName,
+    canEditProjectCode: current.canEditProjectCode,
+  });
+}
+
+function openStatusConfirm(action: StatusAction): void {
+  if (detail.value?.canManageProject) {
+    statusAction.value = action;
+  }
+}
+
+function cancelStatusChange(): void {
+  if (!changingStatus.value) {
+    statusAction.value = null;
+  }
+}
+
+async function confirmStatusChange(): Promise<void> {
+  const action = statusAction.value;
+  const projectId = detail.value?.projectId;
+  if (!action || projectId === undefined || changingStatus.value) {
+    return;
+  }
+
+  changingStatus.value = true;
+  try {
+    const updated = await projectApi.updateProjectStatus(projectId, action === 'reopen');
+    notifySuccess(
+      action === 'close' ? 'プロジェクトを終了しました。' : 'プロジェクトを再開しました。',
+    );
+    statusAction.value = null;
+    emit('status-changed', updated);
+    void fetchDetail();
+  } catch (err) {
+    if (err instanceof ApiClientError) {
+      // 401 đã được axiosClient xử lý (xóa token + về /login).
+      if (err.status === 401) {
+        return;
+      }
+      statusAction.value = null;
+      if (err.status === 404 || err.errorCode === 'RESOURCE_NOT_FOUND') {
+        notifyError('プロジェクトが見つかりませんでした。');
+        emit('close');
+        return;
+      }
+      if (err.status === 403 || err.errorCode === 'FORBIDDEN_ACCESS') {
+        notifyError('プロジェクトの状態を変更する権限がありません。');
+        void fetchDetail();
+        return;
+      }
+      if (err.status === 400 || err.errorCode === 'VALIDATION_ERROR') {
+        // Trạng thái đã được đổi ở nơi khác -> tải lại để hiển thị đúng.
+        notifyError(err.message || 'プロジェクトの状態を変更できませんでした。');
+        void fetchDetail();
+        return;
+      }
+    }
+    statusAction.value = null;
+    notifyError('プロジェクトの状態を変更できませんでした。');
+  } finally {
+    changingStatus.value = false;
+  }
+}
+
 function handleEscapeKey(event: KeyboardEvent): void {
   if (event.key !== 'Escape' || !props.open || props.suspendEscape) {
     return;
   }
-  // Hộp xác nhận gỡ đang mở -> Esc chỉ đóng hộp xác nhận.
+  // Hộp xác nhận đang mở -> Esc chỉ đóng hộp xác nhận.
   if (removeTarget.value) {
     cancelRemove();
+    return;
+  }
+  if (statusAction.value) {
+    cancelStatusChange();
     return;
   }
   handleClose();
@@ -256,9 +352,16 @@ onBeforeUnmount(() => {
             </svg>
           </span>
           <div class="modal-title-text">
-            <h2 id="pop02-modal-title" class="modal-title">
-              {{ detail?.projectName ?? 'プロジェクト詳細' }}
-            </h2>
+            <!-- Badge trạng thái đặt ngay sau tên dự án -->
+            <div class="title-row">
+              <h2 id="pop02-modal-title" class="modal-title">
+                {{ detail?.projectName ?? 'プロジェクト詳細' }}
+              </h2>
+              <template v-if="detail">
+                <span v-if="detail.isActive" class="badge badge-success status-badge">稼働中</span>
+                <span v-else class="badge badge-muted status-badge">終了</span>
+              </template>
+            </div>
             <span v-if="detail" class="project-code-pill">
               <span class="project-code-pill__label">プロジェクトコード：</span>
               <span class="project-code-pill__value">{{ detail.projectCode }}</span>
@@ -266,28 +369,26 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <button
-          type="button"
-          class="modal-close-btn"
-          aria-label="閉じる"
-          title="閉じる"
-          @click="handleClose"
-        >
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <line x1="18" y1="6" x2="6" y2="18" />
-            <line x1="6" y1="6" x2="18" y2="18" />
-          </svg>
-        </button>
+        <!-- Góc trên bên phải. API-18: chỉ manager của dự án, dự án đang hoạt động. -->
+        <div v-if="detail?.canManageProject && detail.isActive && !loading" class="header-actions">
+          <button type="button" class="edit-btn" :disabled="busy" @click="handleEdit">
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 20h9" />
+              <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+            </svg>
+            <span>編集</span>
+          </button>
+        </div>
       </header>
 
       <div class="modal-body">
@@ -324,9 +425,7 @@ onBeforeUnmount(() => {
             </button>
           </div>
 
-          <p v-if="detail.members.length === 0" class="empty-members">
-            メンバーがいません
-          </p>
+          <p v-if="detail.members.length === 0" class="empty-members">メンバーがいません</p>
 
           <ul v-else class="member-list">
             <li v-for="member in detail.members" :key="member.userId" class="member-row">
@@ -381,9 +480,29 @@ onBeforeUnmount(() => {
       </div>
 
       <footer class="modal-footer">
-        <BaseButton variant="secondary" :disabled="removing" @click="handleClose">
-          閉じる
-        </BaseButton>
+        <!-- API-19: chỉ manager của dự án -->
+        <div v-if="detail?.canManageProject && !loading" class="project-actions">
+          <button
+            v-if="detail.isActive"
+            type="button"
+            class="action-danger"
+            :disabled="busy"
+            @click="openStatusConfirm('close')"
+          >
+            プロジェクトを終了
+          </button>
+          <button
+            v-else
+            type="button"
+            class="action-outline"
+            :disabled="busy"
+            @click="openStatusConfirm('reopen')"
+          >
+            再開
+          </button>
+        </div>
+
+        <BaseButton variant="secondary" :disabled="busy" @click="handleClose">閉じる</BaseButton>
       </footer>
     </div>
 
@@ -412,6 +531,44 @@ onBeforeUnmount(() => {
             @click="confirmRemove"
           >
             外す
+          </BaseButton>
+        </div>
+      </div>
+    </div>
+
+    <!-- API-19: hộp xác nhận kết thúc / mở lại dự án (đè lên POP-02) -->
+    <div v-if="statusAction" class="confirm-overlay" @click.self="cancelStatusChange">
+      <div
+        class="confirm-card"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="pop02-status-title"
+        aria-describedby="pop02-status-desc"
+      >
+        <h3 id="pop02-status-title" class="confirm-title">
+          {{ statusAction === 'close' ? 'プロジェクトを終了' : 'プロジェクトを再開' }}
+        </h3>
+        <p id="pop02-status-desc" class="confirm-text">
+          {{
+            statusAction === 'close'
+              ? 'このプロジェクトを終了しますか？'
+              : 'このプロジェクトを再開しますか？'
+          }}
+        </p>
+        <p v-if="statusAction === 'close'" class="confirm-note">
+          終了後はメンバー追加・工数登録ができなくなります。「再開」で元に戻せます。
+        </p>
+        <div class="confirm-actions">
+          <BaseButton variant="secondary" :disabled="changingStatus" @click="cancelStatusChange">
+            キャンセル
+          </BaseButton>
+          <BaseButton
+            :variant="statusAction === 'close' ? 'danger' : 'primary'"
+            :loading="changingStatus"
+            loading-text="処理中..."
+            @click="confirmStatusChange"
+          >
+            {{ statusAction === 'close' ? '終了' : '再開' }}
           </BaseButton>
         </div>
       </div>
@@ -458,6 +615,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: flex-start;
   gap: 12px;
+  flex: 1;
   min-width: 0;
 }
 
@@ -478,7 +636,58 @@ onBeforeUnmount(() => {
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
+  flex: 1;
   min-width: 0;
+}
+
+/* Hàng tên dự án: badge trạng thái đặt ngay sau tên. */
+.title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.status-badge {
+  flex-shrink: 0;
+}
+
+/* Góc trên bên phải: 編集 — cao bằng icon thư mục (36px) để căn giữa theo hàng tên dự án. */
+.header-actions {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  flex-shrink: 0;
+}
+
+/* Xám trung tính: tách biệt với `＋ メンバー追加` (viền xanh). */
+.edit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border: 1px solid var(--color-ams-border);
+  border-radius: 6px;
+  background-color: #ffffff;
+  color: var(--color-deep-ocean);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.edit-btn:hover:not(:disabled) {
+  border-color: #b7c7d8;
+  background-color: var(--color-ams-surface);
+}
+
+.edit-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
 }
 
 .modal-title {
@@ -510,32 +719,14 @@ onBeforeUnmount(() => {
   font-weight: 500;
 }
 
-.modal-close-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--color-disabled);
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.modal-close-btn:hover {
-  background-color: var(--color-ams-surface);
-  color: var(--color-ams-text);
-}
-
-/* Body */
+/* Body: được co lại trong modal (min-height: 0) để danh sách thành viên tự cuộn. */
 .modal-body {
   padding: 16px 20px 20px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 14px;
+  min-height: 0;
 }
 
 .section-divider {
@@ -603,13 +794,19 @@ onBeforeUnmount(() => {
   cursor: not-allowed;
 }
 
+/*
+ * Nhiều thành viên -> danh sách tự cuộn bên trong (tiêu đề `メンバーリスト` và nút thêm vẫn đứng yên).
+ * min-height: 0 cho phép co lại trong flex cột; overflow-y: auto hiện thanh cuộn thay vì cắt mất dòng.
+ */
 .member-list {
   margin: 0;
   padding: 0;
   list-style: none;
   border: 1px solid var(--color-ams-border);
   border-radius: 8px;
-  overflow: hidden;
+  overflow-y: auto;
+  min-height: 0;
+  overscroll-behavior: contain;
 }
 
 .member-row {
@@ -804,13 +1001,68 @@ onBeforeUnmount(() => {
   }
 }
 
-/* Footer */
+/* Footer: thao tác dự án bên trái, `閉じる` luôn bên phải. */
 .modal-footer {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
   padding: 12px 20px;
   border-top: 1px solid var(--color-ams-border);
   background-color: var(--color-ams-surface);
   flex-shrink: 0;
+}
+
+.modal-footer > :last-child {
+  margin-left: auto;
+}
+
+.project-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.action-danger,
+.action-outline {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+/* Danger outline: プロジェクトを終了 */
+.action-danger {
+  border: 1px solid var(--color-danger);
+  background-color: #ffffff;
+  color: var(--color-danger);
+}
+
+.action-danger:hover:not(:disabled) {
+  background-color: var(--color-danger-bg);
+}
+
+/* Outline: 再開 */
+.action-outline {
+  border: 1px solid var(--color-brand-primary);
+  background-color: #f2f7fc;
+  color: var(--color-brand-primary);
+}
+
+.action-outline:hover:not(:disabled) {
+  background-color: #e3eef8;
+}
+
+.action-danger:disabled,
+.action-outline:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
 }
 </style>

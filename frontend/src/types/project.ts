@@ -26,12 +26,19 @@ export interface ProjectListResponse {
   pagination: PaginationMeta;
 }
 
+/** API-12 `sort`. */
+export type ProjectSort = 'CODE' | 'NEWEST';
+
 /** Query params của API-12. Bỏ trống isActive = lấy cả dự án đang hoạt động và đã kết thúc. */
 export interface ProjectListParams {
   keyword?: string;
   isActive?: boolean;
   /** true = chỉ dự án currentUser đang tham gia, kể cả MANAGER (dropdown chấm công, BR-16). */
   memberOnly?: boolean;
+  /** true = chỉ dự án currentUser là manager (bộ lọc `管理中` trên SCR-04). */
+  managedOnly?: boolean;
+  /** Thứ tự: CODE (mặc định, theo mã) | NEWEST (dự án mới thêm trước — SCR-04). */
+  sort?: ProjectSort;
   page: number;
   size: number;
 }
@@ -44,7 +51,13 @@ export interface CreateProjectRequest {
   memberIds?: number[];
 }
 
-/** API-14: kết quả tạo dự án. */
+/** API-18: PUT /projects/{projectId} (POP-04 chế độ sửa). projectCode chỉ đổi được khi chưa có giờ công. */
+export interface UpdateProjectRequest {
+  projectName: string;
+  projectCode: string;
+}
+
+/** Thông tin cơ bản của dự án trả về từ API-14 (tạo), API-18 (sửa), API-19 (chuyển trạng thái). */
 export interface CreateProjectResponse {
   projectId: number;
   projectCode: string;
@@ -67,9 +80,21 @@ export interface ProjectDetailResponse {
   projectCode: string;
   projectName: string;
   isActive: boolean;
-  /** true khi currentUser là MANAGER -> hiện nút `+ メンバー追加`. */
+  /** = canManageProject: currentUser là manager của dự án -> hiện `+ メンバー追加` và nút gỡ thành viên. */
   canAddMember: boolean;
+  /** MANAGER và là manager active của dự án -> hiện `編集` / `プロジェクトを終了` / `再開`. */
+  canManageProject: boolean;
+  /** canManageProject && đang hoạt động && chưa có giờ công -> cho sửa ô mã trên POP-04 chế độ sửa. */
+  canEditProjectCode: boolean;
   members: ProjectMember[];
+}
+
+/** Dữ liệu dự án truyền vào POP-04 chế độ sửa (lấy từ API-13). */
+export interface EditableProject {
+  projectId: number;
+  projectCode: string;
+  projectName: string;
+  canEditProjectCode: boolean;
 }
 
 /** API-15: nhân viên có thể chọn để thêm vào dự án (POP-03). */

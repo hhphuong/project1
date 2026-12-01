@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { projectApi } from '@/api/projectApi';
 import { ApiClientError } from '@/types/api';
 import type { ProjectSummary } from '@/types/project';
 
 /**
  * SCR-04: ô tìm kiếm dự án dạng combobox (autocomplete).
- * - Gõ -> sau 300ms gọi API-12 (size = 8) và hiện danh sách gợi ý (đã lọc theo quyền của user).
+ * - Gõ -> sau 300ms gọi API-12 (size = 8) và hiện danh sách gợi ý (đã lọc theo quyền của user,
+ *   và chỉ dự án mình quản lý khi `managedOnly` — bộ lọc `管理中`).
  * - Click / ↑↓ + Enter vào gợi ý -> emit `select` (màn cha chỉ hiện card của dự án đó).
  * - Enter khi không chọn gợi ý, hoặc bấm 🔍 -> emit `search` (màn cha lọc lưới card).
  * - Nút × hoặc xóa hết chữ -> emit `clear`.
@@ -15,11 +16,14 @@ interface Props {
   modelValue: string;
   maxLength?: number;
   label?: string;
+  /** Bộ lọc `管理中` đang bật -> chỉ gợi ý dự án currentUser là manager. */
+  managedOnly?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   maxLength: 100,
   label: 'プロジェクト名',
+  managedOnly: false,
 });
 
 const emit = defineEmits<{
@@ -46,6 +50,18 @@ const suggestedKeyword = ref<string>('');
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 let requestSeq = 0;
+
+// Đổi bộ lọc `すべて / 管理中` -> bỏ gợi ý cũ (đã tải theo phạm vi trước), lần focus / gõ sau sẽ tải lại.
+watch(
+  () => props.managedOnly,
+  () => {
+    requestSeq += 1;
+    suggestions.value = [];
+    suggestedKeyword.value = '';
+    highlightedIndex.value = -1;
+    isOpen.value = false;
+  },
+);
 
 const trimmedText = computed<string>(() => props.modelValue.trim());
 
@@ -75,7 +91,14 @@ async function fetchSuggestions(keyword: string): Promise<void> {
   loading.value = true;
   suggestError.value = false;
   try {
-    const result = await projectApi.getProjects({ keyword, page: 1, size: SUGGEST_SIZE });
+    const result = await projectApi.getProjects({
+      keyword,
+      managedOnly: props.managedOnly || undefined,
+      // Cùng thứ tự với lưới card: dự án mới thêm đứng trước.
+      sort: 'NEWEST',
+      page: 1,
+      size: SUGGEST_SIZE,
+    });
     if (seq !== requestSeq) {
       return;
     }

@@ -1,16 +1,21 @@
 import { computed, ref } from 'vue';
-import { defineStore } from 'pinia';
+import { acceptHMRUpdate, defineStore } from 'pinia';
 import { projectApi } from '@/api/projectApi';
 import type { PaginationMeta } from '@/types/api';
-import type { ProjectListResponse, ProjectSummary } from '@/types/project';
+import type { CreateProjectResponse, ProjectListResponse, ProjectSummary } from '@/types/project';
 
 /** SCR-04: lưới 3 cột x 2 hàng. */
 export const PROJECT_PAGE_SIZE = 6;
 export const PROJECT_KEYWORD_MAX_LENGTH = 100;
 
+/** Bộ lọc phạm vi của MANAGER trên SCR-04: `すべて` (all) / `管理中` (managed). */
+export type ProjectScope = 'all' | 'managed';
+
 export const useProjectStore = defineStore('project', () => {
   /** Từ khóa đã áp dụng (đã trim) — giữ nguyên khi chuyển trang. */
   const keyword = ref<string>('');
+  /** Phạm vi đang chọn; mặc định `すべて`. */
+  const scope = ref<ProjectScope>('all');
   const page = ref<number>(1);
   const size = ref<number>(PROJECT_PAGE_SIZE);
 
@@ -53,6 +58,9 @@ export const useProjectStore = defineStore('project', () => {
     try {
       const result = await projectApi.getProjects({
         keyword: keyword.value || undefined,
+        managedOnly: scope.value === 'managed' || undefined,
+        // SCR-04: dự án mới thêm đứng trước.
+        sort: 'NEWEST',
         page: page.value,
         size: size.value,
       });
@@ -107,6 +115,23 @@ export const useProjectStore = defineStore('project', () => {
     }
   }
 
+  /**
+   * API-18 / API-19: cập nhật card đang được chọn từ gợi ý bằng dữ liệu mới (tên / mã / trạng thái).
+   * Không gọi lại API-12 vì `refreshSelectedProject()` tìm theo tên — sau khi đổi tên sẽ không khớp.
+   */
+  function applyProjectUpdate(updated: CreateProjectResponse): void {
+    const current = selectedProject.value;
+    if (!current || current.projectId !== updated.projectId) {
+      return;
+    }
+    selectedProject.value = {
+      ...current,
+      projectCode: updated.projectCode,
+      projectName: updated.projectName,
+      isActive: updated.isActive,
+    };
+  }
+
   async function changePage(newPage: number): Promise<void> {
     if (selectedProject.value) {
       return;
@@ -127,10 +152,24 @@ export const useProjectStore = defineStore('project', () => {
     await search('');
   }
 
-  /** Mở màn hình: luôn bắt đầu lại từ trang 1, không lọc. */
+  /**
+   * Đổi bộ lọc `すべて / 管理中`: bỏ card đang chọn từ gợi ý, giữ nguyên keyword, về trang 1.
+   */
+  async function changeScope(newScope: ProjectScope): Promise<void> {
+    if (newScope === scope.value) {
+      return;
+    }
+    scope.value = newScope;
+    selectedProject.value = null;
+    page.value = 1;
+    await fetchProjects();
+  }
+
+  /** Mở màn hình: luôn bắt đầu lại từ trang 1, không lọc, phạm vi `すべて`. */
   async function initialize(): Promise<void> {
     selectedProject.value = null;
     keyword.value = '';
+    scope.value = 'all';
     page.value = 1;
     listData.value = null;
     await fetchProjects();
@@ -138,6 +177,7 @@ export const useProjectStore = defineStore('project', () => {
 
   return {
     keyword,
+    scope,
     page,
     size,
     listData,
@@ -152,8 +192,15 @@ export const useProjectStore = defineStore('project', () => {
     search,
     selectProject,
     refreshSelectedProject,
+    applyProjectUpdate,
     changePage,
+    changeScope,
     clearSearch,
     initialize,
   };
 });
+
+// Dev (Vite HMR): sửa store thì cập nhật luôn instance đang chạy, không cần tải lại trang.
+if (import.meta.hot) {
+  import.meta.hot.accept(acceptHMRUpdate(useProjectStore, import.meta.hot));
+}
