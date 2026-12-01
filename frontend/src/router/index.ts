@@ -41,6 +41,14 @@ const router = createRouter({
       component: HomeView,
     },
     {
+      path: '/daily-logs/:workDate(\\d{4}-\\d{2}-\\d{2})',
+      name: 'daily-log-edit',
+      component: () => import('@/views/DailyLogEditView.vue'),
+      meta: {
+        requiresAuth: true,
+      },
+    },
+    {
       path: '/products',
       name: 'products',
       component: () => import('@/views/ProductListView.vue'),
