@@ -4,6 +4,7 @@ import { storeToRefs } from 'pinia';
 import BaseButton from '@/components/common/BaseButton.vue';
 import BasePagination from '@/components/common/BasePagination.vue';
 import AddMemberModal from '@/components/project/AddMemberModal.vue';
+import CreateProjectModal from '@/components/project/CreateProjectModal.vue';
 import ProjectCard from '@/components/project/ProjectCard.vue';
 import ProjectDetailModal from '@/components/project/ProjectDetailModal.vue';
 import ProjectSearchCombobox from '@/components/project/ProjectSearchCombobox.vue';
@@ -36,6 +37,9 @@ const searchInput = ref<string>('');
 const detailOpen = ref<boolean>(false);
 const selectedProjectId = ref<number | null>(null);
 const detailModalRef = ref<InstanceType<typeof ProjectDetailModal> | null>(null);
+
+/** POP-04: thêm mới dự án (chỉ MANAGER). */
+const createOpen = ref<boolean>(false);
 
 /** POP-03: mở đè trên POP-02. */
 const addMemberOpen = ref<boolean>(false);
@@ -108,8 +112,26 @@ function handleCloseDetail(): void {
 }
 
 function handleCreateProject(): void {
-  // TODO (POP-04): mở popup thêm mới dự án; tạo thành công -> handleReload() + notifySuccess.
-  notifyError('プロジェクト追加機能は準備中です。');
+  createOpen.value = true;
+}
+
+function handleCloseCreate(): void {
+  createOpen.value = false;
+}
+
+/**
+ * POP-04 tạo thành công -> đóng popup, thông báo và tải lại SCR-04 (API-12).
+ * Đang chọn 1 card từ gợi ý -> bỏ chọn để hiện lại lưới (giữ keyword đang áp dụng).
+ */
+function handleProjectCreated(): void {
+  createOpen.value = false;
+  notifySuccess('プロジェクトを追加しました。');
+  if (selectedProject.value) {
+    searchInput.value = keyword.value;
+    void runSafely(() => projectStore.search(keyword.value));
+    return;
+  }
+  void runSafely(() => projectStore.fetchProjects());
 }
 
 function handleAddMember(projectId: number): void {
@@ -217,6 +239,13 @@ onMounted(() => {
       @close="handleCloseDetail"
       @add-member="handleAddMember"
       @member-removed="handleMemberRemoved"
+    />
+
+    <CreateProjectModal
+      v-if="canCreateProject"
+      :open="createOpen"
+      @close="handleCloseCreate"
+      @created="handleProjectCreated"
     />
 
     <AddMemberModal

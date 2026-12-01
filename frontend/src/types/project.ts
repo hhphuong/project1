@@ -36,6 +36,22 @@ export interface ProjectListParams {
   size: number;
 }
 
+/** API-14: POST /projects (POP-04). Độ dài tối đa khớp DB: name <= 75, code <= 20. */
+export interface CreateProjectRequest {
+  projectName: string;
+  projectCode: string;
+  /** Tùy chọn theo contract; POP-04 không gửi (người tạo tự động là manager). */
+  memberIds?: number[];
+}
+
+/** API-14: kết quả tạo dự án. */
+export interface CreateProjectResponse {
+  projectId: number;
+  projectCode: string;
+  projectName: string;
+  isActive: boolean;
+}
+
 /** Thành viên dự án trả về từ API-13. */
 export interface ProjectMember {
   userId: number;

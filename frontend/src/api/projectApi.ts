@@ -3,6 +3,8 @@ import type { ApiResponse } from '@/types/api';
 import type {
   AddProjectMembersRequest,
   AddProjectMembersResponse,
+  CreateProjectRequest,
+  CreateProjectResponse,
   ProjectDetailResponse,
   ProjectListParams,
   ProjectListResponse,
@@ -30,6 +32,12 @@ export const projectApi = {
     const { data } = await axiosClient.get<ApiResponse<ProjectListResponse>>('/projects', {
       params: query,
     });
+    return data.data;
+  },
+
+  /** API-14: tạo dự án mới (POP-04). Người tạo tự động là manager của dự án. */
+  async createProject(body: CreateProjectRequest): Promise<CreateProjectResponse> {
+    const { data } = await axiosClient.post<ApiResponse<CreateProjectResponse>>('/projects', body);
     return data.data;
   },
 
