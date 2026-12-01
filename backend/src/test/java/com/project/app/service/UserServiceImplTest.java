@@ -6,8 +6,11 @@ import com.project.app.common.exception.ResourceNotFoundException;
 import com.project.app.dto.response.SelectableUserListResponse;
 import com.project.app.entity.Department;
 import com.project.app.entity.Project;
+import com.project.app.entity.ProjectMember;
+import com.project.app.entity.ProjectMemberId;
 import com.project.app.entity.User;
 import com.project.app.mapper.UserMapper;
+import com.project.app.repository.ProjectMemberRepository;
 import com.project.app.repository.ProjectRepository;
 import com.project.app.repository.UserRepository;
 import com.project.app.security.CurrentUser;
@@ -50,6 +53,9 @@ class UserServiceImplTest {
     @Mock
     private ProjectRepository projectRepository;
 
+    @Mock
+    private ProjectMemberRepository projectMemberRepository;
+
     @Spy
     private UserMapper userMapper = new UserMapper();
 
@@ -75,6 +81,8 @@ class UserServiceImplTest {
         when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
         when(projectRepository.findByProjectIdAndDeletedAtIsNull(PROJECT_ID))
                 .thenReturn(Optional.of(Project.builder().projectId(PROJECT_ID).build()));
+        when(projectMemberRepository.findById(new ProjectMemberId(PROJECT_ID, MANAGER.userId())))
+                .thenReturn(Optional.of(projectMember(MANAGER.userId(), true)));
         when(userRepository.findSelectableUsers(eq(PROJECT_ID), isNull()))
                 .thenReturn(List.of(user(4L, "tanaka hanako", "田中 花子")));
 
@@ -117,6 +125,32 @@ class UserServiceImplTest {
         assertThatThrownBy(() -> userService.getSelectableUsers(999L, null))
                 .isInstanceOf(ResourceNotFoundException.class);
         verify(userRepository, never()).findSelectableUsers(any(), any());
+    }
+
+    @Test
+    void getSelectableUsers_shouldThrowForbidden_whenManagerIsNotProjectManager() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
+        when(projectRepository.findByProjectIdAndDeletedAtIsNull(PROJECT_ID))
+                .thenReturn(Optional.of(Project.builder().projectId(PROJECT_ID).build()));
+        // Là thành viên thường của dự án (is_manager = false) -> không được thêm thành viên.
+        when(projectMemberRepository.findById(new ProjectMemberId(PROJECT_ID, MANAGER.userId())))
+                .thenReturn(Optional.of(projectMember(MANAGER.userId(), false)));
+
+        assertThatThrownBy(() -> userService.getSelectableUsers(PROJECT_ID, null))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException businessEx = (BusinessException) ex;
+                    assertThat(businessEx.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+                    assertThat(businessEx.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN_ACCESS);
+                });
+        verify(userRepository, never()).findSelectableUsers(any(), any());
+    }
+
+    private ProjectMember projectMember(Long userId, boolean isManager) {
+        return ProjectMember.builder()
+                .id(new ProjectMemberId(PROJECT_ID, userId))
+                .isManager(isManager)
+                .build();
     }
 
     private User user(Long userId, String userName, String fullname) {

@@ -23,7 +23,9 @@ public class ProjectMapper {
     public ProjectDetailResponse toDetailResponse(
             Project project,
             List<ProjectMember> members,
-            boolean canAddMember) {
+            boolean canAddMember,
+            boolean canManageProject,
+            boolean canEditProjectCode) {
         List<ProjectMemberResponse> mappedMembers = members == null
                 ? List.of()
                 : members.stream().map(this::toMemberResponse).toList();
@@ -34,6 +36,8 @@ public class ProjectMapper {
                 .projectName(project.getProjectName())
                 .isActive(Boolean.TRUE.equals(project.getIsActive()))
                 .canAddMember(canAddMember)
+                .canManageProject(canManageProject)
+                .canEditProjectCode(canEditProjectCode)
                 .members(mappedMembers)
                 .build();
     }
@@ -68,7 +72,7 @@ public class ProjectMapper {
                 .build();
     }
 
-    /** API-14: kết quả tạo dự án (POP-04). */
+    /** API-14 / API-18 / API-19: thông tin cơ bản của dự án sau khi tạo / sửa / chuyển trạng thái. */
     public CreateProjectResponse toCreateResponse(Project project) {
         return CreateProjectResponse.builder()
                 .projectId(project.getProjectId())

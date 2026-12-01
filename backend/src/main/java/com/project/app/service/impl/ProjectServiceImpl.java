@@ -6,6 +6,8 @@ import com.project.app.common.exception.ResourceNotFoundException;
 import com.project.app.common.response.PageMeta;
 import com.project.app.dto.request.AddProjectMembersRequest;
 import com.project.app.dto.request.CreateProjectRequest;
+import com.project.app.dto.request.UpdateProjectRequest;
+import com.project.app.dto.request.UpdateProjectStatusRequest;
 import com.project.app.dto.response.AddProjectMembersResponse;
 import com.project.app.dto.response.CreateProjectResponse;
 import com.project.app.dto.response.ProjectDetailResponse;
@@ -16,6 +18,7 @@ import com.project.app.entity.Project;
 import com.project.app.entity.ProjectMember;
 import com.project.app.entity.ProjectMemberId;
 import com.project.app.mapper.ProjectMapper;
+import com.project.app.repository.DailyLogDetailRepository;
 import com.project.app.repository.ProjectMemberRepository;
 import com.project.app.repository.ProjectRepository;
 import com.project.app.repository.UserRepository;
@@ -54,11 +57,13 @@ public class ProjectServiceImpl implements ProjectService {
     private final ProjectRepository projectRepository;
     private final ProjectMemberRepository projectMemberRepository;
     private final UserRepository userRepository;
+    private final DailyLogDetailRepository dailyLogDetailRepository;
     private final ProjectMapper projectMapper;
 
     @Override
     public ProjectListResponse getProjects(
-            String keyword, Boolean isActive, Boolean memberOnly, Integer page, Integer size) {
+            String keyword, Boolean isActive, Boolean memberOnly, Boolean managedOnly,
+            String sort, Integer page, Integer size) {
         int resolvedPage = (page == null) ? 1 : page;
         int resolvedSize = (size == null) ? DEFAULT_PAGE_SIZE : size;
         if (resolvedPage < 1 || resolvedSize < 1 || resolvedSize > MAX_PAGE_SIZE) {
@@ -76,17 +81,23 @@ public class ProjectServiceImpl implements ProjectService {
                     "keyword must be at most " + MAX_KEYWORD_LENGTH + " characters");
         }
         String likeKeyword = trimmedKeyword.isEmpty() ? null : escapeLike(trimmedKeyword);
+        Sort resolvedSort = resolveSort(sort);
 
         CurrentUser currentUser = currentUserProvider.getCurrentUser();
         // STAFF chỉ thấy dự án mình tham gia; MANAGER thấy toàn bộ (null = không lọc theo thành viên),
         // trừ khi memberOnly = true (VD: dropdown chấm công theo BR-16).
         boolean filterByMember = !currentUser.isManager() || Boolean.TRUE.equals(memberOnly);
         Long memberUserId = filterByMember ? currentUser.userId() : null;
+        // Bộ lọc `管理中` (SCR-04): chỉ dự án currentUser là manager active.
+        boolean filterByManager = Boolean.TRUE.equals(managedOnly);
+        Long managerUserId = filterByManager ? currentUser.userId() : null;
 
-        Pageable pageable = PageRequest.of(
-                resolvedPage - 1, resolvedSize, Sort.by(Sort.Direction.ASC, "projectCode"));
-        Page<Project> projectPage =
-                projectRepository.searchProjects(memberUserId, likeKeyword, isActive, pageable);
+        Pageable pageable = PageRequest.of(resolvedPage - 1, resolvedSize, resolvedSort);
+        // Manager của dự án luôn là MANAGER -> STAFF lọc `管理中` luôn rỗng (không cần truy vấn).
+        Page<Project> projectPage = (filterByManager && !currentUser.isManager())
+                ? Page.empty(pageable)
+                : projectRepository.searchProjects(
+                        memberUserId, managerUserId, likeKeyword, isActive, pageable);
 
         List<Project> projects = projectPage.getContent();
         Map<Long, List<ProjectMember>> membersByProject = projects.isEmpty()
@@ -121,6 +132,27 @@ public class ProjectServiceImpl implements ProjectService {
                 .build();
     }
 
+    static final String SORT_CODE = "CODE";
+    static final String SORT_NEWEST = "NEWEST";
+
+    /**
+     * API-12 `sort`: CODE (mặc định, projectCode ASC) | NEWEST (dự án mới thêm trước — SCR-04).
+     * NEWEST: created_at DESC, project_id DESC (dữ liệu nhập tay có thể trùng created_at).
+     */
+    static Sort resolveSort(String sort) {
+        String value = (sort == null) ? "" : sort.trim();
+        if (value.isEmpty() || SORT_CODE.equalsIgnoreCase(value)) {
+            return Sort.by(Sort.Direction.ASC, "projectCode");
+        }
+        if (SORT_NEWEST.equalsIgnoreCase(value)) {
+            return Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("projectId"));
+        }
+        throw new BusinessException(
+                HttpStatus.BAD_REQUEST,
+                ErrorCode.VALIDATION_ERROR,
+                "sort must be one of " + SORT_CODE + ", " + SORT_NEWEST);
+    }
+
     /** Escape ký tự đặc biệt của LIKE bằng ký tự escape `!` (khớp `ESCAPE '!'` trong ProjectRepository). */
     static String escapeLike(String value) {
         return value
@@ -147,7 +179,114 @@ public class ProjectServiceImpl implements ProjectService {
         }
 
         List<ProjectMember> members = projectMemberRepository.findActiveMembersWithUser(projectId);
-        return projectMapper.toDetailResponse(project, members, currentUser.isManager());
+
+        // API-18 / API-19: chỉ MANAGER đồng thời là manager active của dự án (danh sách members đã chỉ gồm active).
+        boolean canManageProject = currentUser.isManager() && members.stream()
+                .anyMatch(member -> member.getId() != null
+                        && currentUser.userId().equals(member.getId().getUserId())
+                        && Boolean.TRUE.equals(member.getIsManager()));
+        // Chỉ query giờ công khi thật sự cần (người có quyền quản lý & dự án đang hoạt động).
+        boolean canEditProjectCode = canManageProject
+                && Boolean.TRUE.equals(project.getIsActive())
+                && !dailyLogDetailRepository.existsByProject_ProjectIdAndDeletedAtIsNull(projectId);
+
+        return projectMapper.toDetailResponse(
+                // Thêm / gỡ thành viên cũng chỉ dành cho manager của dự án -> canAddMember = canManageProject.
+                project, members, canManageProject, canManageProject, canEditProjectCode);
+    }
+
+    @Override
+    @Transactional
+    public CreateProjectResponse updateProject(Long projectId, UpdateProjectRequest request) {
+        CurrentUser currentUser = currentUserProvider.getCurrentUser();
+        Project project = requireManageableProject(projectId, currentUser, "Only the project manager can edit this project");
+
+        if (!Boolean.TRUE.equals(project.getIsActive())) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST,
+                    ErrorCode.VALIDATION_ERROR,
+                    "終了したプロジェクトは編集できません。再開してから編集してください");
+        }
+
+        String projectName = requireTrimmed(
+                request.getProjectName(), "projectName", "プロジェクト名",
+                CreateProjectRequest.PROJECT_NAME_MAX_LENGTH);
+        String projectCode = requireTrimmed(
+                request.getProjectCode(), "projectCode", "プロジェクトコード",
+                CreateProjectRequest.PROJECT_CODE_MAX_LENGTH);
+
+        // So sánh chính xác từng ký tự: đổi hoa/thường cũng tính là đổi mã.
+        if (!projectCode.equals(project.getProjectCode())) {
+            if (dailyLogDetailRepository.existsByProject_ProjectIdAndDeletedAtIsNull(projectId)) {
+                String message = "工数登録済みのためコードは変更できません";
+                throw new BusinessException(
+                        HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_ERROR, message,
+                        Map.of("projectCode", message));
+            }
+            if (projectRepository.existsByProjectCodeAndProjectIdNot(projectCode, projectId)) {
+                throw duplicateProjectCodeException();
+            }
+        }
+
+        project.setProjectName(projectName);
+        project.setProjectCode(projectCode);
+        Project saved;
+        try {
+            saved = projectRepository.saveAndFlush(project);
+        } catch (DataIntegrityViolationException ex) {
+            // Request khác vừa dùng cùng project_code -> vi phạm UNIQUE.
+            throw duplicateProjectCodeException();
+        }
+        return projectMapper.toCreateResponse(saved);
+    }
+
+    @Override
+    @Transactional
+    public CreateProjectResponse updateProjectStatus(Long projectId, UpdateProjectStatusRequest request) {
+        CurrentUser currentUser = currentUserProvider.getCurrentUser();
+        Project project = requireManageableProject(
+                projectId, currentUser, "Only the project manager can change the project status");
+
+        boolean targetActive = Boolean.TRUE.equals(request.getIsActive());
+        if (targetActive == Boolean.TRUE.equals(project.getIsActive())) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST,
+                    ErrorCode.VALIDATION_ERROR,
+                    targetActive ? "このプロジェクトは既に稼働中です" : "このプロジェクトは既に終了しています");
+        }
+
+        project.setIsActive(targetActive);
+        return projectMapper.toCreateResponse(projectRepository.save(project));
+    }
+
+    /**
+     * API-16 ~ API-19 (quản lý dự án): role MANAGER (403) -> dự án tồn tại, chưa xóa mềm (404)
+     * -> currentUser là manager active của dự án (403).
+     */
+    private Project requireManageableProject(Long projectId, CurrentUser currentUser, String forbiddenMessage) {
+        if (!currentUser.isManager()) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, ErrorCode.FORBIDDEN_ACCESS, forbiddenMessage);
+        }
+
+        Project project = projectRepository.findByProjectIdAndDeletedAtIsNull(projectId)
+                .orElseThrow(() -> new ResourceNotFoundException("Project", "projectId", projectId));
+
+        if (!isActiveProjectManager(projectMemberRepository, projectId, currentUser.userId())) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, ErrorCode.FORBIDDEN_ACCESS, forbiddenMessage);
+        }
+        return project;
+    }
+
+    /**
+     * userId có phải manager active của dự án không (project_members.is_manager = true, deleted_at IS NULL).
+     * Dùng chung với UserServiceImpl (API-15).
+     */
+    static boolean isActiveProjectManager(
+            ProjectMemberRepository projectMemberRepository, Long projectId, Long userId) {
+        return projectMemberRepository
+                .findById(new ProjectMemberId(projectId, userId))
+                .filter(member -> member.getDeletedAt() == null && Boolean.TRUE.equals(member.getIsManager()))
+                .isPresent();
     }
 
     @Override
@@ -252,15 +391,8 @@ public class ProjectServiceImpl implements ProjectService {
     @Transactional
     public AddProjectMembersResponse addMembers(Long projectId, AddProjectMembersRequest request) {
         CurrentUser currentUser = currentUserProvider.getCurrentUser();
-        if (!currentUser.isManager()) {
-            throw new BusinessException(
-                    HttpStatus.FORBIDDEN,
-                    ErrorCode.FORBIDDEN_ACCESS,
-                    "Only MANAGER can add project members");
-        }
-
-        Project project = projectRepository.findByProjectIdAndDeletedAtIsNull(projectId)
-                .orElseThrow(() -> new ResourceNotFoundException("Project", "projectId", projectId));
+        Project project = requireManageableProject(
+                projectId, currentUser, "Only the project manager can add project members");
 
         if (!Boolean.TRUE.equals(project.getIsActive())) {
             throw new BusinessException(
@@ -272,6 +404,13 @@ public class ProjectServiceImpl implements ProjectService {
         List<AddProjectMembersRequest.MemberItem> items = request.getMembers();
         Set<Long> seenUserIds = new HashSet<>();
         for (AddProjectMembersRequest.MemberItem item : items) {
+            // Manager của dự án luôn là người tạo (API-14); không có chức năng chỉ định thêm manager.
+            if (Boolean.TRUE.equals(item.getIsManager())) {
+                throw new BusinessException(
+                        HttpStatus.BAD_REQUEST,
+                        ErrorCode.VALIDATION_ERROR,
+                        "メンバーはマネージャーとして追加できません");
+            }
             if (!seenUserIds.add(item.getUserId())) {
                 throw new BusinessException(
                         HttpStatus.BAD_REQUEST,
@@ -289,19 +428,18 @@ public class ProjectServiceImpl implements ProjectService {
         List<ProjectMember> toSave = new ArrayList<>();
         List<Long> duplicatedUserIds = new ArrayList<>();
         for (AddProjectMembersRequest.MemberItem item : items) {
-            boolean isManager = Boolean.TRUE.equals(item.getIsManager());
             ProjectMemberId memberId = new ProjectMemberId(projectId, item.getUserId());
             // findById không lọc deleted_at -> thấy được cả bản ghi đã xóa mềm để khôi phục.
             Optional<ProjectMember> existing = projectMemberRepository.findById(memberId);
 
             if (existing.isEmpty()) {
-                toSave.add(ProjectMember.builder().id(memberId).isManager(isManager).build());
+                toSave.add(ProjectMember.builder().id(memberId).isManager(false).build());
             } else if (existing.get().getDeletedAt() == null) {
                 duplicatedUserIds.add(item.getUserId());
             } else {
                 ProjectMember restored = existing.get();
                 restored.setDeletedAt(null);
-                restored.setIsManager(isManager);
+                restored.setIsManager(false);
                 toSave.add(restored);
             }
         }
@@ -329,15 +467,7 @@ public class ProjectServiceImpl implements ProjectService {
     @Transactional
     public RemoveProjectMemberResponse removeMember(Long projectId, Long userId) {
         CurrentUser currentUser = currentUserProvider.getCurrentUser();
-        if (!currentUser.isManager()) {
-            throw new BusinessException(
-                    HttpStatus.FORBIDDEN,
-                    ErrorCode.FORBIDDEN_ACCESS,
-                    "Only MANAGER can remove project members");
-        }
-
-        projectRepository.findByProjectIdAndDeletedAtIsNull(projectId)
-                .orElseThrow(() -> new ResourceNotFoundException("Project", "projectId", projectId));
+        requireManageableProject(projectId, currentUser, "Only the project manager can remove project members");
 
         if (userId.equals(currentUser.userId())) {
             throw new BusinessException(
