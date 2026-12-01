@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { RouterView, useRoute } from 'vue-router';
+import AppHeader from '@/components/common/AppHeader.vue';
 import AppSidebar from '@/components/common/AppSidebar.vue';
 import { useNotification } from '@/composables/useNotification';
 
@@ -17,9 +18,12 @@ const isBlankLayout = computed(() => route.meta.layout === 'blank');
 
     <div v-else class="app-layout">
       <AppSidebar />
-      <main class="app-main">
-        <RouterView />
-      </main>
+      <div class="app-content">
+        <AppHeader />
+        <main class="app-main">
+          <RouterView />
+        </main>
+      </div>
     </div>
 
     <div v-if="notifications.length > 0" class="toast-container">
@@ -39,6 +43,13 @@ const isBlankLayout = computed(() => route.meta.layout === 'blank');
 .app-layout {
   display: flex;
   min-height: 100vh;
+}
+
+.app-content {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
 }
 
 .app-main {
