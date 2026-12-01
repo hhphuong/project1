@@ -4,7 +4,9 @@ import com.project.app.common.exception.BusinessException;
 import com.project.app.common.exception.ErrorCode;
 import com.project.app.common.exception.ResourceNotFoundException;
 import com.project.app.dto.request.AddProjectMembersRequest;
+import com.project.app.dto.request.CreateProjectRequest;
 import com.project.app.dto.response.AddProjectMembersResponse;
+import com.project.app.dto.response.CreateProjectResponse;
 import com.project.app.dto.response.ProjectDetailResponse;
 import com.project.app.dto.response.ProjectListResponse;
 import com.project.app.dto.response.ProjectSummaryResponse;
@@ -518,6 +520,166 @@ class ProjectServiceImplTest {
         assertThatThrownBy(() -> projectService.removeMember(PROJECT_ID, 4L))
                 .isInstanceOf(ResourceNotFoundException.class);
         verify(projectMemberRepository, never()).save(any());
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // API-14: createProject (POP-04)
+    // ---------------------------------------------------------------------------------------------
+
+    @Test
+    void createProject_shouldThrowForbidden_whenStaff() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(STAFF);
+
+        assertThatThrownBy(() -> projectService.createProject(createRequest("新規案件", "PRJ-100")))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException businessEx = (BusinessException) ex;
+                    assertThat(businessEx.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+                    assertThat(businessEx.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN_ACCESS);
+                });
+        verify(projectRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void createProject_shouldTrimAndSaveActiveProject_andAddCreatorAsManager() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
+        when(projectRepository.existsByProjectCode("PRJ-100")).thenReturn(false);
+        when(projectRepository.saveAndFlush(any(Project.class))).thenAnswer(invocation -> {
+            Project toSave = invocation.getArgument(0);
+            toSave.setProjectId(100L);
+            return toSave;
+        });
+
+        CreateProjectResponse result =
+                projectService.createProject(createRequest("  新規案件  ", "  PRJ-100 "));
+
+        assertThat(result.getProjectId()).isEqualTo(100L);
+        assertThat(result.getProjectName()).isEqualTo("新規案件");
+        assertThat(result.getProjectCode()).isEqualTo("PRJ-100");
+        assertThat(result.isActive()).isTrue();
+
+        ArgumentCaptor<Project> projectCaptor = ArgumentCaptor.forClass(Project.class);
+        verify(projectRepository).saveAndFlush(projectCaptor.capture());
+        assertThat(projectCaptor.getValue().getIsActive()).isTrue();
+
+        List<ProjectMember> members = captureCreatedMembers();
+        assertThat(members).hasSize(1);
+        assertThat(members.get(0).getId()).isEqualTo(new ProjectMemberId(100L, MANAGER.userId()));
+        assertThat(members.get(0).getIsManager()).isTrue();
+    }
+
+    @Test
+    void createProject_shouldThrowDuplicate_whenProjectCodeExists() {
+        // existsByProjectCode không lọc deleted_at -> bao gồm cả dự án active lẫn đã xóa mềm.
+        when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
+        when(projectRepository.existsByProjectCode("PRJ-001")).thenReturn(true);
+
+        assertDuplicateProjectCode(() -> projectService.createProject(createRequest("新規案件", "PRJ-001")));
+        verify(projectRepository, never()).saveAndFlush(any());
+        verify(projectMemberRepository, never()).saveAll(anyList());
+    }
+
+    @Test
+    void createProject_shouldThrowDuplicate_whenConcurrentInsertViolatesUniqueCode() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
+        when(projectRepository.existsByProjectCode("PRJ-100")).thenReturn(false);
+        when(projectRepository.saveAndFlush(any(Project.class)))
+                .thenThrow(new DataIntegrityViolationException("Duplicate entry"));
+
+        assertDuplicateProjectCode(() -> projectService.createProject(createRequest("新規案件", "PRJ-100")));
+        verify(projectMemberRepository, never()).saveAll(anyList());
+    }
+
+    @Test
+    void createProject_shouldThrowValidationError_whenNameOrCodeBlankAfterTrim() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
+
+        assertValidationError(() -> projectService.createProject(createRequest("   ", "PRJ-100")));
+        assertValidationError(() -> projectService.createProject(createRequest("新規案件", "  ")));
+        verify(projectRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void createProject_shouldThrowValidationError_whenTooLongAfterTrim() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
+
+        assertValidationError(() -> projectService.createProject(
+                createRequest("あ".repeat(CreateProjectRequest.PROJECT_NAME_MAX_LENGTH + 1), "PRJ-100")));
+        assertValidationError(() -> projectService.createProject(
+                createRequest("新規案件", "C".repeat(CreateProjectRequest.PROJECT_CODE_MAX_LENGTH + 1))));
+        verify(projectRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void createProject_shouldThrowValidationError_whenMemberIdsDuplicated() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
+        CreateProjectRequest request = createRequest("新規案件", "PRJ-100");
+        request.setMemberIds(List.of(4L, 4L));
+
+        assertValidationError(() -> projectService.createProject(request));
+        verify(projectRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void createProject_shouldThrowNotFound_whenMemberMissingOrSoftDeleted() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
+        when(userRepository.findByUserIdAndDeletedAtIsNull(77L)).thenReturn(Optional.empty());
+        CreateProjectRequest request = createRequest("新規案件", "PRJ-100");
+        request.setMemberIds(List.of(77L));
+
+        assertThatThrownBy(() -> projectService.createProject(request))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessageContaining("User not found with userId : '77'");
+        verify(projectRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void createProject_shouldAddMembersAsNonManager_andSkipCreatorInMemberIds() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
+        when(userRepository.findByUserIdAndDeletedAtIsNull(MANAGER.userId()))
+                .thenReturn(Optional.of(user(MANAGER.userId())));
+        when(userRepository.findByUserIdAndDeletedAtIsNull(4L)).thenReturn(Optional.of(user(4L)));
+        when(projectRepository.existsByProjectCode("PRJ-100")).thenReturn(false);
+        when(projectRepository.saveAndFlush(any(Project.class))).thenAnswer(invocation -> {
+            Project toSave = invocation.getArgument(0);
+            toSave.setProjectId(100L);
+            return toSave;
+        });
+        CreateProjectRequest request = createRequest("新規案件", "PRJ-100");
+        request.setMemberIds(List.of(MANAGER.userId(), 4L));
+
+        projectService.createProject(request);
+
+        List<ProjectMember> members = captureCreatedMembers();
+        assertThat(members).hasSize(2);
+        assertThat(members.get(0).getId()).isEqualTo(new ProjectMemberId(100L, MANAGER.userId()));
+        assertThat(members.get(0).getIsManager()).isTrue();
+        assertThat(members.get(1).getId()).isEqualTo(new ProjectMemberId(100L, 4L));
+        assertThat(members.get(1).getIsManager()).isFalse();
+    }
+
+    private CreateProjectRequest createRequest(String projectName, String projectCode) {
+        return CreateProjectRequest.builder()
+                .projectName(projectName)
+                .projectCode(projectCode)
+                .build();
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<ProjectMember> captureCreatedMembers() {
+        ArgumentCaptor<List<ProjectMember>> captor = ArgumentCaptor.forClass(List.class);
+        verify(projectMemberRepository).saveAll(captor.capture());
+        return captor.getValue();
+    }
+
+    private void assertDuplicateProjectCode(ThrowingCallable call) {
+        assertThatThrownBy(call)
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException businessEx = (BusinessException) ex;
+                    assertThat(businessEx.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(businessEx.getErrorCode()).isEqualTo(ErrorCode.DUPLICATE_PROJECT_CODE);
+                });
     }
 
     @SuppressWarnings("unchecked")

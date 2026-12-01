@@ -5,7 +5,9 @@ import com.project.app.common.exception.ErrorCode;
 import com.project.app.common.exception.ResourceNotFoundException;
 import com.project.app.common.response.PageMeta;
 import com.project.app.dto.request.AddProjectMembersRequest;
+import com.project.app.dto.request.CreateProjectRequest;
 import com.project.app.dto.response.AddProjectMembersResponse;
+import com.project.app.dto.response.CreateProjectResponse;
 import com.project.app.dto.response.ProjectDetailResponse;
 import com.project.app.dto.response.ProjectListResponse;
 import com.project.app.dto.response.ProjectSummaryResponse;
@@ -146,6 +148,104 @@ public class ProjectServiceImpl implements ProjectService {
 
         List<ProjectMember> members = projectMemberRepository.findActiveMembersWithUser(projectId);
         return projectMapper.toDetailResponse(project, members, currentUser.isManager());
+    }
+
+    @Override
+    @Transactional
+    public CreateProjectResponse createProject(CreateProjectRequest request) {
+        CurrentUser currentUser = currentUserProvider.getCurrentUser();
+        if (!currentUser.isManager()) {
+            throw new BusinessException(
+                    HttpStatus.FORBIDDEN,
+                    ErrorCode.FORBIDDEN_ACCESS,
+                    "Only MANAGER can create projects");
+        }
+
+        String projectName = requireTrimmed(
+                request.getProjectName(), "projectName", "プロジェクト名",
+                CreateProjectRequest.PROJECT_NAME_MAX_LENGTH);
+        String projectCode = requireTrimmed(
+                request.getProjectCode(), "projectCode", "プロジェクトコード",
+                CreateProjectRequest.PROJECT_CODE_MAX_LENGTH);
+
+        // memberIds (tùy chọn theo contract; POP-04 không gửi): không trùng, phải tồn tại, bỏ qua chính người tạo.
+        List<Long> extraMemberIds = new ArrayList<>();
+        if (request.getMemberIds() != null) {
+            Set<Long> seen = new HashSet<>();
+            for (Long userId : request.getMemberIds()) {
+                if (userId == null || !seen.add(userId)) {
+                    throw new BusinessException(
+                            HttpStatus.BAD_REQUEST,
+                            ErrorCode.VALIDATION_ERROR,
+                            "同じ社員が重複して指定されています",
+                            Map.of("memberIds", "同じ社員が重複して指定されています"));
+                }
+            }
+            for (Long userId : seen) {
+                userRepository.findByUserIdAndDeletedAtIsNull(userId)
+                        .orElseThrow(() -> new ResourceNotFoundException("User", "userId", userId));
+                if (!userId.equals(currentUser.userId())) {
+                    extraMemberIds.add(userId);
+                }
+            }
+        }
+
+        if (projectRepository.existsByProjectCode(projectCode)) {
+            throw duplicateProjectCodeException();
+        }
+
+        Project saved;
+        try {
+            saved = projectRepository.saveAndFlush(Project.builder()
+                    .projectName(projectName)
+                    .projectCode(projectCode)
+                    .isActive(true)
+                    .build());
+        } catch (DataIntegrityViolationException ex) {
+            // Request khác vừa tạo cùng project_code -> vi phạm UNIQUE.
+            throw duplicateProjectCodeException();
+        }
+
+        Long projectId = saved.getProjectId();
+        List<ProjectMember> members = new ArrayList<>();
+        members.add(ProjectMember.builder()
+                .id(new ProjectMemberId(projectId, currentUser.userId()))
+                .isManager(true)
+                .build());
+        for (Long userId : extraMemberIds) {
+            members.add(ProjectMember.builder()
+                    .id(new ProjectMemberId(projectId, userId))
+                    .isManager(false)
+                    .build());
+        }
+        projectMemberRepository.saveAll(members);
+
+        return projectMapper.toCreateResponse(saved);
+    }
+
+    /** Trim và kiểm tra bắt buộc / độ dài; lỗi trả VALIDATION_ERROR kèm map theo field cho FE. */
+    private static String requireTrimmed(String value, String field, String label, int maxLength) {
+        String trimmed = value == null ? "" : value.trim();
+        if (trimmed.isEmpty()) {
+            String message = label + "を入力してください";
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_ERROR, message, Map.of(field, message));
+        }
+        if (trimmed.length() > maxLength) {
+            String message = label + "は" + maxLength + "文字以内で入力してください";
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_ERROR, message, Map.of(field, message));
+        }
+        return trimmed;
+    }
+
+    private BusinessException duplicateProjectCodeException() {
+        String message = "このプロジェクトコードは既に使用されています";
+        return new BusinessException(
+                HttpStatus.CONFLICT,
+                ErrorCode.DUPLICATE_PROJECT_CODE,
+                message,
+                Map.of("projectCode", message));
     }
 
     @Override

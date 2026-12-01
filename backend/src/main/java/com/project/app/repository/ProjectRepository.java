@@ -19,6 +19,14 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
     List<Project> findByIsActiveTrueAndDeletedAtIsNullOrderByProjectCodeAsc();
 
     /**
+     * API-14 (POP-04): kiểm tra trùng mã dự án.
+     * Cố ý KHÔNG lọc deleted_at: DDL đặt UNIQUE(project_code) trên toàn bảng nên mã của dự án đã xóa mềm
+     * cũng không thể dùng lại (-> 409 DUPLICATE_PROJECT_CODE, không khôi phục dự án đã xóa mềm).
+     * Collation utf8mb4_unicode_ci -> so sánh không phân biệt hoa/thường, khớp ràng buộc UNIQUE của DB.
+     */
+    boolean existsByProjectCode(String projectCode);
+
+    /**
      * SCR-04 / API-12: tìm dự án chưa xóa mềm có phân trang.
      *
      * @param memberUserId null = không lọc theo thành viên (MANAGER); khác null = chỉ dự án user đang tham gia (STAFF)
