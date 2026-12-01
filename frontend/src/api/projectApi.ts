@@ -1,9 +1,14 @@
 import axiosClient from '@/api/axiosClient';
 import type { ApiResponse } from '@/types/api';
 import type {
+  AddProjectMembersRequest,
+  AddProjectMembersResponse,
   ProjectDetailResponse,
   ProjectListParams,
   ProjectListResponse,
+  RemoveProjectMemberResponse,
+  SelectableUser,
+  SelectableUserListResponse,
 } from '@/types/project';
 
 export const projectApi = {
@@ -19,6 +24,9 @@ export const projectApi = {
     if (params.isActive !== undefined) {
       query.isActive = params.isActive;
     }
+    if (params.memberOnly) {
+      query.memberOnly = true;
+    }
     const { data } = await axiosClient.get<ApiResponse<ProjectListResponse>>('/projects', {
       params: query,
     });
@@ -29,6 +37,39 @@ export const projectApi = {
   async getProjectDetail(projectId: number): Promise<ProjectDetailResponse> {
     const { data } = await axiosClient.get<ApiResponse<ProjectDetailResponse>>(
       `/projects/${encodeURIComponent(String(projectId))}`,
+    );
+    return data.data;
+  },
+
+  /** API-15: nhân viên có thể thêm vào dự án (loại thành viên đang active của excludeProjectId). */
+  async getSelectableUsers(excludeProjectId: number, keyword?: string): Promise<SelectableUser[]> {
+    const params: Record<string, string | number> = { excludeProjectId };
+    if (keyword) {
+      params.keyword = keyword;
+    }
+    const { data } = await axiosClient.get<ApiResponse<SelectableUserListResponse>>(
+      '/users/selectable',
+      { params },
+    );
+    return data.data.users;
+  },
+
+  /** API-16: thêm thành viên vào dự án (POP-03). */
+  async addMembers(
+    projectId: number,
+    body: AddProjectMembersRequest,
+  ): Promise<AddProjectMembersResponse> {
+    const { data } = await axiosClient.post<ApiResponse<AddProjectMembersResponse>>(
+      `/projects/${encodeURIComponent(String(projectId))}/members`,
+      body,
+    );
+    return data.data;
+  },
+
+  /** API-17: gỡ (xóa mềm) thành viên khỏi dự án (POP-02). */
+  async removeMember(projectId: number, userId: number): Promise<RemoveProjectMemberResponse> {
+    const { data } = await axiosClient.delete<ApiResponse<RemoveProjectMemberResponse>>(
+      `/projects/${encodeURIComponent(String(projectId))}/members/${encodeURIComponent(String(userId))}`,
     );
     return data.data;
   },

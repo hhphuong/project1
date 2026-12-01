@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { storeToRefs } from 'pinia';
 import { projectApi } from '@/api/projectApi';
 import BaseButton from '@/components/common/BaseButton.vue';
 import { useNotification } from '@/composables/useNotification';
+import { useAuthStore } from '@/stores/authStore';
 import { ApiClientError } from '@/types/api';
-import type { ProjectDetailResponse } from '@/types/project';
+import type { ProjectDetailResponse, ProjectMember } from '@/types/project';
 
 /**
  * POP-02: Chi tiết Dự án & Thành viên (プロジェクト詳細).
@@ -13,21 +15,32 @@ import type { ProjectDetailResponse } from '@/types/project';
 interface Props {
   open: boolean;
   projectId: number | null;
+  /** true khi có popup con (POP-03) đang mở đè -> phím Esc chỉ đóng popup con. */
+  suspendEscape?: boolean;
 }
 
-const props = defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), {
+  suspendEscape: false,
+});
 
 const emit = defineEmits<{
   (e: 'close'): void;
   (e: 'add-member', projectId: number): void;
+  (e: 'member-removed', projectId: number): void;
 }>();
 
-const { notifyError } = useNotification();
+const { notifyError, notifySuccess } = useNotification();
+const { user: authUser } = storeToRefs(useAuthStore());
+const currentUserId = computed<number | null>(() => authUser.value?.userId ?? null);
 
 const loading = ref<boolean>(false);
 const errorMessage = ref<string | null>(null);
 const detail = ref<ProjectDetailResponse | null>(null);
 let requestSeq = 0;
+
+/** API-17: thành viên đang chờ xác nhận gỡ (null = hộp xác nhận đang đóng). */
+const removeTarget = ref<ProjectMember | null>(null);
+const removing = ref<boolean>(false);
 
 /** Chữ đầu của từ đầu + chữ đầu của từ cuối ("NGUYEN VAN A" -> "NA"); tên 1 từ -> 2 ký tự đầu. */
 function getInitials(fullname: string | null | undefined): string {
@@ -101,26 +114,109 @@ watch(
       loading.value = false;
       errorMessage.value = null;
       detail.value = null;
+      removeTarget.value = null;
+      removing.value = false;
     }
   },
   { immediate: true },
 );
 
 function handleClose(): void {
+  if (removing.value) {
+    return;
+  }
+  removeTarget.value = null;
   emit('close');
 }
 
+/**
+ * Nút gỡ chỉ hiện cho MANAGER (canAddMember), không áp dụng cho thành viên là manager dự án
+ * và không áp dụng cho chính mình (BE cũng chặn cả 2 trường hợp bằng 400).
+ */
+function canRemove(member: ProjectMember): boolean {
+  return !!detail.value?.canAddMember && !member.isManager && member.userId !== currentUserId.value;
+}
+
+function openRemoveConfirm(member: ProjectMember): void {
+  if (canRemove(member)) {
+    removeTarget.value = member;
+  }
+}
+
+function cancelRemove(): void {
+  if (!removing.value) {
+    removeTarget.value = null;
+  }
+}
+
+async function confirmRemove(): Promise<void> {
+  const target = removeTarget.value;
+  const projectId = detail.value?.projectId;
+  if (!target || projectId === undefined || removing.value) {
+    return;
+  }
+
+  removing.value = true;
+  try {
+    await projectApi.removeMember(projectId, target.userId);
+    notifySuccess(`${target.fullname}さんをプロジェクトから外しました。`);
+    removeTarget.value = null;
+    emit('member-removed', projectId);
+    void fetchDetail();
+  } catch (err) {
+    if (err instanceof ApiClientError) {
+      // 401 đã được axiosClient xử lý (xóa token + về /login).
+      if (err.status === 401) {
+        return;
+      }
+      removeTarget.value = null;
+      if (err.status === 403 || err.errorCode === 'FORBIDDEN_ACCESS') {
+        notifyError('メンバーを外す権限がありません。');
+        return;
+      }
+      if (err.status === 404 || err.errorCode === 'RESOURCE_NOT_FOUND') {
+        // Đã bị gỡ ở nơi khác hoặc dự án không còn -> tải lại danh sách.
+        notifyError('このメンバーは既にプロジェクトから外れています。');
+        void fetchDetail();
+        return;
+      }
+      if (err.status === 400 || err.errorCode === 'VALIDATION_ERROR') {
+        notifyError(err.message || 'このメンバーは外せません。');
+        return;
+      }
+    }
+    removeTarget.value = null;
+    notifyError('メンバーを外せませんでした。');
+  } finally {
+    removing.value = false;
+  }
+}
+
 function handleAddMember(): void {
-  if (detail.value) {
+  // Dự án đã kết thúc không được thêm thành viên (BE cũng chặn bằng 400).
+  if (detail.value && detail.value.isActive) {
     emit('add-member', detail.value.projectId);
   }
 }
 
 function handleEscapeKey(event: KeyboardEvent): void {
-  if (event.key === 'Escape' && props.open) {
-    handleClose();
+  if (event.key !== 'Escape' || !props.open || props.suspendEscape) {
+    return;
   }
+  // Hộp xác nhận gỡ đang mở -> Esc chỉ đóng hộp xác nhận.
+  if (removeTarget.value) {
+    cancelRemove();
+    return;
+  }
+  handleClose();
 }
+
+/** Gọi lại API-13 (VD: sau khi POP-03 thêm thành viên thành công). */
+function reload(): Promise<void> {
+  return fetchDetail();
+}
+
+defineExpose({ reload });
 
 onMounted(() => {
   document.addEventListener('keydown', handleEscapeKey);
@@ -217,6 +313,10 @@ onBeforeUnmount(() => {
               v-if="detail.canAddMember"
               type="button"
               class="add-member-btn"
+              :disabled="!detail.isActive"
+              :title="
+                detail.isActive ? undefined : '終了したプロジェクトにはメンバーを追加できません。'
+              "
               @click="handleAddMember"
             >
               <span aria-hidden="true">＋</span>
@@ -237,14 +337,70 @@ onBeforeUnmount(() => {
               <span class="role-badge">
                 {{ member.isManager ? 'マネージャー' : 'メンバー' }}
               </span>
+              <button
+                v-if="canRemove(member)"
+                type="button"
+                class="remove-member-btn"
+                :aria-label="`${member.fullname}をプロジェクトから外す`"
+                :title="`${member.fullname}をプロジェクトから外す`"
+                @click="openRemoveConfirm(member)"
+              >
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                  <circle cx="9" cy="7" r="4" />
+                  <line x1="22" y1="11" x2="16" y2="11" />
+                </svg>
+              </button>
             </li>
           </ul>
         </template>
       </div>
 
       <footer class="modal-footer">
-        <BaseButton variant="secondary" @click="handleClose">閉じる</BaseButton>
+        <BaseButton variant="secondary" :disabled="removing" @click="handleClose">
+          閉じる
+        </BaseButton>
       </footer>
+    </div>
+
+    <!-- API-17: hộp xác nhận gỡ thành viên (đè lên POP-02) -->
+    <div v-if="removeTarget" class="confirm-overlay" @click.self="cancelRemove">
+      <div
+        class="confirm-card"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="pop02-remove-title"
+        aria-describedby="pop02-remove-desc"
+      >
+        <h3 id="pop02-remove-title" class="confirm-title">メンバーを外す</h3>
+        <p id="pop02-remove-desc" class="confirm-text">
+          <strong>{{ removeTarget.fullname }}</strong>さんをプロジェクトから外しますか？
+        </p>
+        <p class="confirm-note">外したメンバーは「＋ メンバー追加」から再度追加できます。</p>
+        <div class="confirm-actions">
+          <BaseButton variant="secondary" :disabled="removing" @click="cancelRemove">
+            キャンセル
+          </BaseButton>
+          <BaseButton
+            variant="danger"
+            :loading="removing"
+            loading-text="処理中..."
+            @click="confirmRemove"
+          >
+            外す
+          </BaseButton>
+        </div>
+      </div>
     </div>
   </div>
 </template>
@@ -422,8 +578,15 @@ onBeforeUnmount(() => {
   transition: background-color 0.15s ease;
 }
 
-.add-member-btn:hover {
+.add-member-btn:hover:not(:disabled) {
   background-color: #e3eef8;
+}
+
+.add-member-btn:disabled {
+  border-color: var(--color-disabled);
+  background-color: var(--color-ams-surface);
+  color: var(--color-disabled);
+  cursor: not-allowed;
 }
 
 .member-list {
@@ -483,6 +646,76 @@ onBeforeUnmount(() => {
   font-weight: 500;
   white-space: nowrap;
   flex-shrink: 0;
+}
+
+.remove-member-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-disabled);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.remove-member-btn:hover,
+.remove-member-btn:focus-visible {
+  background-color: var(--color-danger-bg);
+  color: var(--color-danger);
+}
+
+/* Hộp xác nhận gỡ thành viên */
+.confirm-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background-color: var(--color-modal-overlay);
+}
+
+.confirm-card {
+  width: 100%;
+  max-width: 360px;
+  padding: 20px;
+  background-color: #ffffff;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  color: var(--color-ams-text);
+}
+
+.confirm-title {
+  margin: 0 0 10px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--color-deep-ocean);
+}
+
+.confirm-text {
+  margin: 0 0 6px;
+  font-size: 14px;
+  word-break: break-word;
+}
+
+.confirm-note {
+  margin: 0 0 18px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .empty-members {

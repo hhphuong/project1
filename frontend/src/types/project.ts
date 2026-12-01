@@ -30,6 +30,8 @@ export interface ProjectListResponse {
 export interface ProjectListParams {
   keyword?: string;
   isActive?: boolean;
+  /** true = chỉ dự án currentUser đang tham gia, kể cả MANAGER (dropdown chấm công, BR-16). */
+  memberOnly?: boolean;
   page: number;
   size: number;
 }
@@ -52,4 +54,40 @@ export interface ProjectDetailResponse {
   /** true khi currentUser là MANAGER -> hiện nút `+ メンバー追加`. */
   canAddMember: boolean;
   members: ProjectMember[];
+}
+
+/** API-15: nhân viên có thể chọn để thêm vào dự án (POP-03). */
+export interface SelectableUser {
+  userId: number;
+  userName: string;
+  fullname: string;
+  departmentName: string | null;
+}
+
+/** API-15: GET /users/selectable. */
+export interface SelectableUserListResponse {
+  users: SelectableUser[];
+}
+
+/** API-16: một thành viên cần thêm. POP-03 luôn gửi isManager = false. */
+export interface AddProjectMemberItem {
+  userId: number;
+  isManager: boolean;
+}
+
+/** API-16: POST /projects/{projectId}/members. */
+export interface AddProjectMembersRequest {
+  members: AddProjectMemberItem[];
+}
+
+/** API-16: kết quả thêm thành viên. */
+export interface AddProjectMembersResponse {
+  projectId: number;
+  addedCount: number;
+}
+
+/** API-17: kết quả gỡ thành viên khỏi dự án. */
+export interface RemoveProjectMemberResponse {
+  projectId: number;
+  userId: number;
 }

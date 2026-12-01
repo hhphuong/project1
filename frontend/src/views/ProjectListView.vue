@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue';
 import { storeToRefs } from 'pinia';
 import BaseButton from '@/components/common/BaseButton.vue';
 import BasePagination from '@/components/common/BasePagination.vue';
+import AddMemberModal from '@/components/project/AddMemberModal.vue';
 import ProjectCard from '@/components/project/ProjectCard.vue';
 import ProjectDetailModal from '@/components/project/ProjectDetailModal.vue';
 import ProjectSearchCombobox from '@/components/project/ProjectSearchCombobox.vue';
@@ -27,13 +28,18 @@ const {
   selectedProject,
   isFiltered,
 } = storeToRefs(projectStore);
-const { notifyError } = useNotification();
+const { notifyError, notifySuccess } = useNotification();
 
 /** Giá trị đang gõ trong ô tìm kiếm (chỉ áp dụng vào lưới khi Enter / 🔍). */
 const searchInput = ref<string>('');
 
 const detailOpen = ref<boolean>(false);
 const selectedProjectId = ref<number | null>(null);
+const detailModalRef = ref<InstanceType<typeof ProjectDetailModal> | null>(null);
+
+/** POP-03: mở đè trên POP-02. */
+const addMemberOpen = ref<boolean>(false);
+const addMemberProjectId = ref<number | null>(null);
 
 const hasData = computed<boolean>(() => projects.value.length > 0);
 const showEmpty = computed<boolean>(() => !loading.value && !error.value && !hasData.value);
@@ -96,6 +102,7 @@ function handleOpenDetail(projectId: number): void {
 }
 
 function handleCloseDetail(): void {
+  handleCloseAddMember();
   detailOpen.value = false;
   selectedProjectId.value = null;
 }
@@ -105,9 +112,34 @@ function handleCreateProject(): void {
   notifyError('プロジェクト追加機能は準備中です。');
 }
 
-function handleAddMember(): void {
-  // TODO (POP-03): mở popup thêm thành viên.
-  notifyError('メンバー追加機能は準備中です。');
+function handleAddMember(projectId: number): void {
+  addMemberProjectId.value = projectId;
+  addMemberOpen.value = true;
+}
+
+function handleCloseAddMember(): void {
+  addMemberOpen.value = false;
+  addMemberProjectId.value = null;
+}
+
+/** POP-03 thêm thành công -> đóng POP-03, cập nhật POP-02 (API-13) và card SCR-04 (API-12). */
+function handleMemberAdded(): void {
+  handleCloseAddMember();
+  notifySuccess('メンバーを追加しました。');
+  void detailModalRef.value?.reload();
+  refreshProjectCards();
+}
+
+/** API-17 gỡ thành viên thành công (POP-02 tự reload) -> cập nhật card SCR-04. */
+function handleMemberRemoved(): void {
+  refreshProjectCards();
+}
+
+/** Lưới đang hiện 1 card chọn từ gợi ý -> làm mới đúng card đó; ngược lại tải lại trang hiện tại. */
+function refreshProjectCards(): void {
+  void runSafely(() =>
+    selectedProject.value ? projectStore.refreshSelectedProject() : projectStore.fetchProjects(),
+  );
 }
 
 onMounted(() => {
@@ -178,10 +210,20 @@ onMounted(() => {
     </template>
 
     <ProjectDetailModal
+      ref="detailModalRef"
       :open="detailOpen"
       :project-id="selectedProjectId"
+      :suspend-escape="addMemberOpen"
       @close="handleCloseDetail"
       @add-member="handleAddMember"
+      @member-removed="handleMemberRemoved"
+    />
+
+    <AddMemberModal
+      :open="addMemberOpen"
+      :project-id="addMemberProjectId"
+      @close="handleCloseAddMember"
+      @added="handleMemberAdded"
     />
   </section>
 </template>
