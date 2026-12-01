@@ -44,7 +44,7 @@ Mọi tên file, route, component và tài liệu phải ánh xạ đúng 12 mã
 | **`SCR-02`** | Screen | Danh sách chấm công tháng (月次勤怠リスト) | `STAFF`, `MANAGER` | `API-04` | Có phân trang (`summary` tính cả tháng); phân biệt `WORKDAY`/`WEEKEND`/`HOLIDAY` |
 | **`POP-01`** | Modal | Đăng ký chấm công ngày – Log Work (日別勤怠登録) | `STAFF`, `MANAGER` | `API-05, 06, 07` | Mở từ `SCR-02`; **chỉ dùng Tạo mới (`POST`)**; kèm Calendar Popup `POP-01A` |
 | **`SCR-03`** | Screen | Chỉnh sửa chấm công ngày (日別勤怠詳細・修正) | `STAFF`, `MANAGER` | `API-05, 06, 08` | **Chỉ dùng Chỉnh sửa (`PUT`)**; **KHÔNG có phân trang** |
-| **`SCR-04`** | Screen | Danh sách Dự án (プロジェクト一覧) | `STAFF`, `MANAGER` | `API-12` | Có phân trang; Card chỉ hiện `projectCode`, `projectName`, `memberCount`, `memberPreviews` |
+| **`SCR-04`** | Screen | Danh sách Dự án (プロジェクト一覧) | `STAFF`, `MANAGER` | `API-12` | Có phân trang; Card chỉ hiện `projectCode`, `projectName`, trạng thái `isActive`, `memberCount` (không hiển thị avatar `memberPreviews`) |
 | **`POP-02`** | Modal | Chi tiết Dự án & Thành viên (プロジェクト詳細) | `STAFF`, `MANAGER` | `API-13, 17` | Mở từ `SCR-04`; Manager thấy nút `+ メンバー追加` (disable khi dự án đã kết thúc) và nút gỡ thành viên (`API-17`: không gỡ manager, không gỡ chính mình) |
 | **`POP-03`** | Modal | Thêm thành viên vào Dự án (メンバーを追加する) | `MANAGER` | `API-15, 16` | Mở từ `POP-02`; Searchable Dropdown chọn nhân viên; dự án đã kết thúc không được thêm |
 | **`POP-04`** | Modal | Thêm mới Dự án (プロジェクトを追加する) | `MANAGER` | `API-14` | Mở từ `SCR-04`; **nhập tay bắt buộc** `projectCode` (<= 20 ký tự, `UNIQUE`) & `projectName` (<= 75 ký tự) |

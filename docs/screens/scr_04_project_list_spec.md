@@ -43,7 +43,7 @@
       * `isActive = false`: badge xám nhạt **`終了`** (`.badge .badge-muted`).
     * **Phần thân:** Tên dự án (`projectName`, VD: **`プロジェクトA`**) và pill mã dự án **`プロジェクトコード：{projectCode}`**.
     * **Footer (nền xám nhạt):**
-      * Bên trái: icon nhóm + **`メンバー：{memberCount}名`**, kèm tối đa 3 avatar tròn = **ký tự đầu của `fullname`** (VD: `佐`, `鈴`, `高`); nếu `memberCount > 3` thì hiện thêm badge **`+{memberCount - 3}`**.
+      * Bên trái: icon nhóm + **`メンバー：{memberCount}名`**, chỉ hiển thị số lượng thành viên, **không** hiển thị avatar hay badge `+N` (FE không dùng `memberPreviews`).
       * Bên phải: liên kết **`詳細を見る →`**.
   * **Thanh phân trang (`BasePagination`):** Nút `<`, các số trang (trang hiện tại highlight xanh đậm), nút `>`.
 

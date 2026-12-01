@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { computed } from 'vue';
 import type { ProjectSummary } from '@/types/project';
 
 /**
@@ -15,24 +14,6 @@ const props = defineProps<Props>();
 const emit = defineEmits<{
   (e: 'open', projectId: number): void;
 }>();
-
-const MAX_AVATARS = 3;
-
-/** Bảng màu nền avatar (chọn theo userId để cùng một người luôn cùng màu). */
-const AVATAR_TONES = ['tone-blue', 'tone-green', 'tone-amber', 'tone-pink', 'tone-violet', 'tone-slate'];
-
-const avatars = computed(() =>
-  props.project.memberPreviews.slice(0, MAX_AVATARS).map((member) => ({
-    userId: member.userId,
-    fullname: member.fullname,
-    initial: Array.from((member.fullname ?? '').trim())[0] ?? '?',
-    tone: AVATAR_TONES[Math.abs(member.userId) % AVATAR_TONES.length],
-  })),
-);
-
-const remainingCount = computed<number>(() =>
-  Math.max(props.project.memberCount - MAX_AVATARS, 0),
-);
 
 function handleOpen(): void {
   emit('open', props.project.projectId);
@@ -93,24 +74,6 @@ function handleOpen(): void {
           <path d="M16 3.13a4 4 0 0 1 0 7.75" />
         </svg>
         <span class="project-card__member-count">メンバー：{{ project.memberCount }}名</span>
-
-        <span v-if="avatars.length > 0" class="avatar-stack">
-          <span
-            v-for="avatar in avatars"
-            :key="avatar.userId"
-            :class="['avatar', avatar.tone]"
-            :title="avatar.fullname"
-          >
-            {{ avatar.initial }}
-          </span>
-          <span
-            v-if="remainingCount > 0"
-            class="avatar avatar--more"
-            :title="`他 ${remainingCount}名`"
-          >
-            +{{ remainingCount }}
-          </span>
-        </span>
       </div>
 
       <button type="button" class="project-card__link" @click.stop="handleOpen">
@@ -223,65 +186,6 @@ function handleOpen(): void {
 
 .project-card__member-count {
   white-space: nowrap;
-}
-
-.avatar-stack {
-  display: inline-flex;
-  align-items: center;
-  margin-left: 4px;
-}
-
-.avatar {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border: 2px solid #ffffff;
-  border-radius: 999px;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1;
-}
-
-.avatar + .avatar {
-  margin-left: -6px;
-}
-
-.tone-blue {
-  background-color: #dbeafe;
-  color: #1e40af;
-}
-
-.tone-green {
-  background-color: #d1fae5;
-  color: #047857;
-}
-
-.tone-amber {
-  background-color: #fef3c7;
-  color: #b45309;
-}
-
-.tone-pink {
-  background-color: #fce7f3;
-  color: #be185d;
-}
-
-.tone-violet {
-  background-color: #ede9fe;
-  color: #6d28d9;
-}
-
-.tone-slate {
-  background-color: #e2e8f0;
-  color: #334155;
-}
-
-.avatar--more {
-  background-color: #f1f5f9;
-  color: var(--color-text-muted);
-  font-weight: 600;
 }
 
 .project-card__link {

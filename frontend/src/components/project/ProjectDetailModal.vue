@@ -42,18 +42,18 @@ let requestSeq = 0;
 const removeTarget = ref<ProjectMember | null>(null);
 const removing = ref<boolean>(false);
 
-/** Chữ đầu của từ đầu + chữ đầu của từ cuối ("NGUYEN VAN A" -> "NA"); tên 1 từ -> 2 ký tự đầu. */
-function getInitials(fullname: string | null | undefined): string {
-  const words = (fullname ?? '').trim().split(/\s+/).filter((word) => word.length > 0);
-  if (words.length === 0) {
-    return '?';
-  }
-  if (words.length === 1) {
-    return Array.from(words[0]).slice(0, 2).join('').toUpperCase();
-  }
-  const first = Array.from(words[0])[0] ?? '';
-  const last = Array.from(words[words.length - 1])[0] ?? '';
-  return `${first}${last}`.toUpperCase();
+/** Bảng màu avatar; chọn theo userId để cùng một người luôn cùng màu. */
+const AVATAR_TONES = [
+  'tone-blue',
+  'tone-green',
+  'tone-amber',
+  'tone-pink',
+  'tone-violet',
+  'tone-slate',
+] as const;
+
+function avatarTone(userId: number): string {
+  return AVATAR_TONES[Math.abs(userId) % AVATAR_TONES.length];
 }
 
 async function fetchDetail(): Promise<void> {
@@ -159,7 +159,7 @@ async function confirmRemove(): Promise<void> {
   removing.value = true;
   try {
     await projectApi.removeMember(projectId, target.userId);
-    notifySuccess(`${target.fullname}さんをプロジェクトから外しました。`);
+    notifySuccess(`${target.userName}さんをプロジェクトから外しました。`);
     removeTarget.value = null;
     emit('member-removed', projectId);
     void fetchDetail();
@@ -330,10 +330,22 @@ onBeforeUnmount(() => {
 
           <ul v-else class="member-list">
             <li v-for="member in detail.members" :key="member.userId" class="member-row">
-              <span class="member-avatar" aria-hidden="true">
-                {{ getInitials(member.fullname) }}
+              <span :class="['member-avatar', avatarTone(member.userId)]" aria-hidden="true">
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+                  <circle cx="12" cy="7" r="4" />
+                </svg>
               </span>
-              <span class="member-name">{{ member.fullname }}</span>
+              <span class="member-name" :title="member.fullname">{{ member.userName }}</span>
               <span class="role-badge">
                 {{ member.isManager ? 'マネージャー' : 'メンバー' }}
               </span>
@@ -341,8 +353,8 @@ onBeforeUnmount(() => {
                 v-if="canRemove(member)"
                 type="button"
                 class="remove-member-btn"
-                :aria-label="`${member.fullname}をプロジェクトから外す`"
-                :title="`${member.fullname}をプロジェクトから外す`"
+                :aria-label="`${member.userName}をプロジェクトから外す`"
+                :title="`${member.userName}をプロジェクトから外す`"
                 @click="openRemoveConfirm(member)"
               >
                 <svg
@@ -356,9 +368,11 @@ onBeforeUnmount(() => {
                   stroke-linejoin="round"
                   aria-hidden="true"
                 >
-                  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-                  <circle cx="9" cy="7" r="4" />
-                  <line x1="22" y1="11" x2="16" y2="11" />
+                  <path d="M3 6h18" />
+                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+                  <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                  <line x1="10" y1="11" x2="10" y2="17" />
+                  <line x1="14" y1="11" x2="14" y2="17" />
                 </svg>
               </button>
             </li>
@@ -384,7 +398,7 @@ onBeforeUnmount(() => {
       >
         <h3 id="pop02-remove-title" class="confirm-title">メンバーを外す</h3>
         <p id="pop02-remove-desc" class="confirm-text">
-          <strong>{{ removeTarget.fullname }}</strong>さんをプロジェクトから外しますか？
+          <strong>{{ removeTarget.userName }}</strong>さんをプロジェクトから外しますか？
         </p>
         <p class="confirm-note">外したメンバーは「＋ メンバー追加」から再度追加できます。</p>
         <div class="confirm-actions">
@@ -616,11 +630,38 @@ onBeforeUnmount(() => {
   width: 28px;
   height: 28px;
   border-radius: 999px;
-  background-color: #e3eef8;
-  color: var(--color-deep-ocean);
-  font-size: 11px;
-  font-weight: 700;
   flex-shrink: 0;
+}
+
+/* Màu nền avatar theo userId (xem avatarTone). */
+.tone-blue {
+  background-color: #dbeafe;
+  color: #1e40af;
+}
+
+.tone-green {
+  background-color: #d1fae5;
+  color: #047857;
+}
+
+.tone-amber {
+  background-color: #fef3c7;
+  color: #b45309;
+}
+
+.tone-pink {
+  background-color: #fce7f3;
+  color: #be185d;
+}
+
+.tone-violet {
+  background-color: #ede9fe;
+  color: #6d28d9;
+}
+
+.tone-slate {
+  background-color: #e2e8f0;
+  color: #334155;
 }
 
 .member-name {

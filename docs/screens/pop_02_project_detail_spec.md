@@ -27,16 +27,16 @@
 - **Khu vực chính (Form / Table / Cards):**
   - **Tiêu đề danh sách:** **`メンバーリスト`** kèm badge tổng số thành viên **`{members.length}名`** (FE tự đếm, VD: `3名`). Nút `+ メンバー追加` **chỉ hiển thị khi `canAddMember = true`** (`MANAGER`); với `STAFF` ẩn hoàn toàn. Nếu dự án đã kết thúc (`isActive = false`) thì nút bị disable kèm `title`: `終了したプロジェクトにはメンバーを追加できません。`
   - **Danh sách thành viên (`members`):** Hiển thị dạng danh sách từng dòng, mỗi dòng gồm:
-    - Avatar tròn: chữ cái đầu của từ đầu tiên + chữ cái đầu của từ cuối cùng trong `fullname`, viết hoa (VD: `NGUYEN VAN A` -> `NA`, `佐藤 健司` -> `佐健`); nếu `fullname` chỉ có 1 từ thì lấy 2 ký tự đầu.
-    - Họ tên thành viên (`fullname`, VD: `NGUYEN VAN A`).
+    - Avatar tròn: icon người (SVG outline), không hiển thị chữ; màu nền/màu icon chọn theo `userId` từ bảng 6 tông nhạt (xanh dương, xanh lá, vàng, hồng, tím, xám) để cùng một người luôn cùng màu.
+    - Tên tài khoản thành viên (`userName`, VD: `sato kenji`); rê chuột hiển thị họ tên (`fullname`) qua `title`.
     - Badge vai trò ở bên phải theo `isManager`: `true` -> **`マネージャー`**, `false` -> **`メンバー`**.
-    - **Nút gỡ thành viên (`API-17`):** Icon-only (`aria-label` / `title`: `{fullname}をプロジェクトから外す`) ở cuối dòng. Chỉ hiển thị khi `canAddMember = true`, thành viên đó **không** phải `isManager` và **không** phải chính người đang đăng nhập.
-  - **Hộp xác nhận gỡ thành viên:** Tiêu đề **`メンバーを外す`**, nội dung **`{fullname}さんをプロジェクトから外しますか？`**, chú thích `外したメンバーは「＋ メンバー追加」から再度追加できます。`, 2 nút **`キャンセル`** (secondary) và **`外す`** (danger, disable khi đang gửi request).
+    - **Nút gỡ thành viên (`API-17`):** Icon-only hình thùng rác (`aria-label` / `title`: `{userName}をプロジェクトから外す`) ở cuối dòng. Chỉ hiển thị khi `canAddMember = true`, thành viên đó **không** phải `isManager` và **không** phải chính người đang đăng nhập.
+  - **Hộp xác nhận gỡ thành viên:** Tiêu đề **`メンバーを外す`**, nội dung **`{userName}さんをプロジェクトから外しますか？`**, chú thích `外したメンバーは「＋ メンバー追加」から再度追加できます。`, 2 nút **`キャンセル`** (secondary) và **`外す`** (danger, disable khi đang gửi request).
   - **Khu vực Footer:** Nút **`閉じる`** (`BaseButton` kiểu secondary) căn phải để đóng popup.
 - **Luồng điều hướng:**
   - Từ màn hình cha `SCR-04` (`プロジェクト一覧画面`), `STAFF` / `MANAGER` bấm vào một thẻ/dòng dự án -> mở `POP-02` và gọi `API-13` theo `projectId`.
   - `MANAGER` bấm `+ メンバー追加` -> mở `POP-03`; thêm thành công thì gọi lại `API-13` và hiện `notifySuccess`.
-  - `MANAGER` bấm nút gỡ trên một dòng thành viên -> mở hộp xác nhận -> bấm **`外す`** -> gọi `API-17` -> thành công: `notifySuccess` (`{fullname}さんをプロジェクトから外しました。`), gọi lại `API-13` và cập nhật card tương ứng trên `SCR-04`. Bấm `キャンセル`, nhấn `Esc` hoặc click nền mờ -> chỉ đóng hộp xác nhận, giữ nguyên `POP-02`.
+  - `MANAGER` bấm nút gỡ trên một dòng thành viên -> mở hộp xác nhận -> bấm **`外す`** -> gọi `API-17` -> thành công: `notifySuccess` (`{userName}さんをプロジェクトから外しました。`), gọi lại `API-13` và cập nhật card tương ứng trên `SCR-04`. Bấm `キャンセル`, nhấn `Esc` hoặc click nền mờ -> chỉ đóng hộp xác nhận, giữ nguyên `POP-02`.
   - Bấm nút **`閉じる`**, bấm icon **`×`**, hoặc click vùng nền mờ bên ngoài -> đóng `POP-02` và quay lại trạng thái hiển thị của `SCR-04` (không làm thay đổi dữ liệu).
 
 ## 4. Validation & Trạng thái UI
