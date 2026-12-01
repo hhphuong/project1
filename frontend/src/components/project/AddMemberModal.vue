@@ -249,7 +249,8 @@ onBeforeUnmount(() => {
         <div class="form-group field">
           <label :for="INPUT_ID" class="field-label">
             <span>社員</span>
-            <span class="required-badge">必須</span>
+            <span class="required-mark" aria-hidden="true">*</span>
+            <span class="sr-only">（必須）</span>
           </label>
 
           <MemberSearchSelect
@@ -392,22 +393,29 @@ onBeforeUnmount(() => {
 
 .field-label {
   display: inline-flex;
-  align-items: center;
-  gap: 8px;
+  align-items: baseline;
+  gap: 2px;
   font-size: 14px;
   font-weight: 700;
   color: var(--color-deep-ocean);
 }
 
-.required-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background-color: var(--color-danger);
-  color: #ffffff;
-  font-size: 11px;
-  font-weight: 600;
+/* Trường bắt buộc: dấu * đỏ (chỉ để nhìn) + chữ ẩn `（必須）` cho trình đọc màn hình. */
+.required-mark {
+  color: var(--color-danger);
+  font-weight: 700;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .field-error {

@@ -5,6 +5,8 @@ import com.project.app.common.exception.ErrorCode;
 import com.project.app.common.exception.ResourceNotFoundException;
 import com.project.app.dto.request.AddProjectMembersRequest;
 import com.project.app.dto.request.CreateProjectRequest;
+import com.project.app.dto.request.UpdateProjectRequest;
+import com.project.app.dto.request.UpdateProjectStatusRequest;
 import com.project.app.dto.response.AddProjectMembersResponse;
 import com.project.app.dto.response.CreateProjectResponse;
 import com.project.app.dto.response.ProjectDetailResponse;
@@ -17,6 +19,7 @@ import com.project.app.entity.ProjectMember;
 import com.project.app.entity.ProjectMemberId;
 import com.project.app.entity.User;
 import com.project.app.mapper.ProjectMapper;
+import com.project.app.repository.DailyLogDetailRepository;
 import com.project.app.repository.ProjectMemberRepository;
 import com.project.app.repository.ProjectRepository;
 import com.project.app.repository.UserRepository;
@@ -35,6 +38,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 
 import java.time.LocalDateTime;
@@ -71,6 +75,9 @@ class ProjectServiceImplTest {
 
     @Mock
     private UserRepository userRepository;
+
+    @Mock
+    private DailyLogDetailRepository dailyLogDetailRepository;
 
     @Spy
     private ProjectMapper projectMapper = new ProjectMapper();
@@ -134,7 +141,7 @@ class ProjectServiceImplTest {
     }
 
     @Test
-    void getProjectDetail_shouldAllowManager_whenNotMember() {
+    void getProjectDetail_shouldAllowManagerToViewOnly_whenNotMember() {
         when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
         when(projectRepository.findByProjectIdAndDeletedAtIsNull(PROJECT_ID)).thenReturn(Optional.of(project()));
         when(projectMemberRepository.findActiveMembersWithUser(PROJECT_ID)).thenReturn(List.of(
@@ -142,7 +149,9 @@ class ProjectServiceImplTest {
 
         ProjectDetailResponse result = projectService.getProjectDetail(PROJECT_ID);
 
-        assertThat(result.isCanAddMember()).isTrue();
+        // MANAGER xem được mọi dự án, nhưng không quản lý dự án này -> chỉ xem.
+        assertThat(result.isCanAddMember()).isFalse();
+        assertThat(result.isCanManageProject()).isFalse();
         assertThat(result.getMembers()).hasSize(1);
         verify(projectMemberRepository, never())
                 .existsByIdProjectIdAndIdUserIdAndDeletedAtIsNull(anyLong(), anyLong());
@@ -166,14 +175,14 @@ class ProjectServiceImplTest {
     @Test
     void getProjects_shouldFilterByCurrentUser_whenStaff() {
         when(currentUserProvider.getCurrentUser()).thenReturn(STAFF);
-        when(projectRepository.searchProjects(eq(2L), isNull(), isNull(), any(Pageable.class)))
+        when(projectRepository.searchProjects(eq(2L), isNull(), isNull(), isNull(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(project()), PageRequest.of(0, 6), 1));
         when(projectMemberRepository.findActiveMembersWithUserByProjectIds(List.of(PROJECT_ID)))
                 .thenReturn(List.of(
                         member(1L, "sato kenji", "佐藤 健司", true),
                         member(2L, "suzuki haruka", "鈴木 春香", false)));
 
-        ProjectListResponse result = projectService.getProjects(null, null, null, 1, 6);
+        ProjectListResponse result = projectService.getProjects(null, null, null, null, null, 1, 6);
 
         assertThat(result.isCanCreateProject()).isFalse();
         assertThat(result.getProjects()).hasSize(1);
@@ -194,12 +203,12 @@ class ProjectServiceImplTest {
     @Test
     void getProjects_shouldNotFilterByMember_andAllowCreate_whenManager() {
         when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
-        when(projectRepository.searchProjects(isNull(), isNull(), isNull(), any(Pageable.class)))
+        when(projectRepository.searchProjects(isNull(), isNull(), isNull(), isNull(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(project()), PageRequest.of(0, 6), 1));
         when(projectMemberRepository.findActiveMembersWithUserByProjectIds(List.of(PROJECT_ID)))
                 .thenReturn(List.of(member(1L, "sato kenji", "佐藤 健司", true)));
 
-        ProjectListResponse result = projectService.getProjects(null, null, null, 1, 6);
+        ProjectListResponse result = projectService.getProjects(null, null, null, null, null, 1, 6);
 
         assertThat(result.isCanCreateProject()).isTrue();
         assertThat(result.getProjects().get(0).isManager()).isTrue();
@@ -208,32 +217,72 @@ class ProjectServiceImplTest {
     @Test
     void getProjects_shouldFilterByMember_whenManagerRequestsMemberOnly() {
         when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
-        when(projectRepository.searchProjects(eq(1L), isNull(), eq(Boolean.TRUE), any(Pageable.class)))
+        when(projectRepository.searchProjects(eq(1L), isNull(), isNull(), eq(Boolean.TRUE), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(project()), PageRequest.of(0, 100), 1));
         when(projectMemberRepository.findActiveMembersWithUserByProjectIds(List.of(PROJECT_ID)))
                 .thenReturn(List.of(member(1L, "sato kenji", "佐藤 健司", true)));
 
-        ProjectListResponse result = projectService.getProjects(null, true, true, 1, 100);
+        ProjectListResponse result = projectService.getProjects(null, true, true, null, null, 1, 100);
 
         assertThat(result.getProjects()).hasSize(1);
-        verify(projectRepository).searchProjects(eq(1L), isNull(), eq(Boolean.TRUE), any(Pageable.class));
+        verify(projectRepository).searchProjects(eq(1L), isNull(), isNull(), eq(Boolean.TRUE), any(Pageable.class));
+    }
+
+    @Test
+    void getProjects_shouldFilterByProjectManager_whenManagerRequestsManagedOnly() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
+        when(projectRepository.searchProjects(isNull(), eq(1L), isNull(), isNull(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(project()), PageRequest.of(0, 6), 1));
+        when(projectMemberRepository.findActiveMembersWithUserByProjectIds(List.of(PROJECT_ID)))
+                .thenReturn(List.of(member(1L, "sato kenji", "佐藤 健司", true)));
+
+        ProjectListResponse result = projectService.getProjects(null, null, null, true, null, 1, 6);
+
+        assertThat(result.getProjects()).hasSize(1);
+        assertThat(result.getProjects().get(0).isManager()).isTrue();
+        assertThat(result.getPagination().getTotalElements()).isEqualTo(1);
+    }
+
+    @Test
+    void getProjects_shouldCombineManagedOnly_withKeywordAndStatus() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
+        when(projectRepository.searchProjects(isNull(), eq(1L), eq("HR"), eq(Boolean.TRUE), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 6), 0));
+
+        ProjectListResponse result = projectService.getProjects(" HR ", true, false, true, null, 1, 6);
+
+        assertThat(result.getProjects()).isEmpty();
+        verify(projectRepository)
+                .searchProjects(isNull(), eq(1L), eq("HR"), eq(Boolean.TRUE), any(Pageable.class));
+    }
+
+    @Test
+    void getProjects_shouldReturnEmpty_whenStaffRequestsManagedOnly() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(STAFF);
+
+        ProjectListResponse result = projectService.getProjects(null, null, null, true, null, 1, 6);
+
+        assertThat(result.getProjects()).isEmpty();
+        assertThat(result.getPagination().getTotalElements()).isZero();
+        assertThat(result.getPagination().getPage()).isEqualTo(1);
+        verify(projectRepository, never()).searchProjects(any(), any(), any(), any(), any());
     }
 
     @Test
     void getProjects_shouldStillFilterStaff_whenMemberOnlyFalse() {
         when(currentUserProvider.getCurrentUser()).thenReturn(STAFF);
-        when(projectRepository.searchProjects(eq(2L), isNull(), isNull(), any(Pageable.class)))
+        when(projectRepository.searchProjects(eq(2L), isNull(), isNull(), isNull(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 6), 0));
 
-        projectService.getProjects(null, null, false, 1, 6);
+        projectService.getProjects(null, null, false, null, null, 1, 6);
 
-        verify(projectRepository).searchProjects(eq(2L), isNull(), isNull(), any(Pageable.class));
+        verify(projectRepository).searchProjects(eq(2L), isNull(), isNull(), isNull(), any(Pageable.class));
     }
 
     @Test
     void getProjects_shouldLimitPreviewsToThree_butCountAllMembers() {
         when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
-        when(projectRepository.searchProjects(isNull(), isNull(), isNull(), any(Pageable.class)))
+        when(projectRepository.searchProjects(isNull(), isNull(), isNull(), isNull(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(project()), PageRequest.of(0, 6), 1));
         when(projectMemberRepository.findActiveMembersWithUserByProjectIds(List.of(PROJECT_ID)))
                 .thenReturn(List.of(
@@ -243,7 +292,7 @@ class ProjectServiceImplTest {
                         member(4L, "d", "田中 花子", false),
                         member(5L, "e", "伊藤 次郎", false)));
 
-        ProjectSummaryResponse card = projectService.getProjects(null, null, null, 1, 6).getProjects().get(0);
+        ProjectSummaryResponse card = projectService.getProjects(null, null, null, null, null, 1, 6).getProjects().get(0);
 
         assertThat(card.getMemberCount()).isEqualTo(5);
         assertThat(card.getMemberPreviews()).hasSize(3);
@@ -253,13 +302,13 @@ class ProjectServiceImplTest {
     @Test
     void getProjects_shouldTrimKeyword_escapeLikeChars_andPassIsActive() {
         when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
-        when(projectRepository.searchProjects(isNull(), eq("A!_1!%"), eq(Boolean.FALSE), any(Pageable.class)))
+        when(projectRepository.searchProjects(isNull(), isNull(), eq("A!_1!%"), eq(Boolean.FALSE), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(), PageRequest.of(1, 6), 0));
 
-        ProjectListResponse result = projectService.getProjects("  A_1%  ", false, null, 2, 6);
+        ProjectListResponse result = projectService.getProjects("  A_1%  ", false, null, null, null, 2, 6);
 
         ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
-        verify(projectRepository).searchProjects(isNull(), eq("A!_1!%"), eq(Boolean.FALSE),
+        verify(projectRepository).searchProjects(isNull(), isNull(), eq("A!_1!%"), eq(Boolean.FALSE),
                 pageableCaptor.capture());
         assertThat(pageableCaptor.getValue().getPageNumber()).isEqualTo(1);
         assertThat(pageableCaptor.getValue().getPageSize()).isEqualTo(6);
@@ -270,12 +319,48 @@ class ProjectServiceImplTest {
     }
 
     @Test
+    void getProjects_shouldSortNewestFirst_whenSortIsNewest() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
+        when(projectRepository.searchProjects(isNull(), isNull(), isNull(), isNull(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 6), 0));
+
+        projectService.getProjects(null, null, null, null, "NEWEST", 1, 6);
+
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(projectRepository).searchProjects(isNull(), isNull(), isNull(), isNull(), pageableCaptor.capture());
+        List<Sort.Order> orders = pageableCaptor.getValue().getSort().toList();
+        assertThat(orders).extracting(Sort.Order::getProperty).containsExactly("createdAt", "projectId");
+        assertThat(orders).allMatch(Sort.Order::isDescending);
+    }
+
+    @Test
+    void getProjects_shouldSortByCodeAsc_whenSortIsCodeIgnoringCase() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
+        when(projectRepository.searchProjects(isNull(), isNull(), isNull(), isNull(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 6), 0));
+
+        projectService.getProjects(null, null, null, null, "code", 1, 6);
+
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(projectRepository).searchProjects(isNull(), isNull(), isNull(), isNull(), pageableCaptor.capture());
+        Sort.Order order = pageableCaptor.getValue().getSort().getOrderFor("projectCode");
+        assertThat(order).isNotNull();
+        assertThat(order.isAscending()).isTrue();
+    }
+
+    @Test
+    void getProjects_shouldThrowValidationError_whenSortInvalid() {
+        assertValidationError(() -> projectService.getProjects(null, null, null, null, "OLDEST", 1, 6));
+        verify(projectRepository, never()).searchProjects(any(), any(), any(), any(), any());
+    }
+
+    @Test
     void getProjects_shouldTreatBlankKeywordAsNoFilter_andUseDefaultSize() {
         when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
-        when(projectRepository.searchProjects(isNull(), isNull(), isNull(), any(Pageable.class)))
+        when(projectRepository.searchProjects(isNull(), isNull(), isNull(), isNull(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 10), 0));
 
-        ProjectListResponse result = projectService.getProjects("   ", null, null, null, null);
+        ProjectListResponse result = projectService.getProjects("   ", null, null, null, null, null, null);
 
         assertThat(result.getPagination().getPage()).isEqualTo(1);
         assertThat(result.getPagination().getSize()).isEqualTo(10);
@@ -286,16 +371,16 @@ class ProjectServiceImplTest {
     void getProjects_shouldThrowValidationError_whenKeywordTooLong() {
         String longKeyword = "a".repeat(101);
 
-        assertValidationError(() -> projectService.getProjects(longKeyword, null, null, 1, 6));
-        verify(projectRepository, never()).searchProjects(any(), any(), any(), any());
+        assertValidationError(() -> projectService.getProjects(longKeyword, null, null, null, null, 1, 6));
+        verify(projectRepository, never()).searchProjects(any(), any(), any(), any(), any());
     }
 
     @Test
     void getProjects_shouldThrowValidationError_whenPageOrSizeInvalid() {
-        assertValidationError(() -> projectService.getProjects(null, null, null, 0, 6));
-        assertValidationError(() -> projectService.getProjects(null, null, null, 1, 0));
-        assertValidationError(() -> projectService.getProjects(null, null, null, 1, 101));
-        verify(projectRepository, never()).searchProjects(any(), any(), any(), any());
+        assertValidationError(() -> projectService.getProjects(null, null, null, null, null, 0, 6));
+        assertValidationError(() -> projectService.getProjects(null, null, null, null, null, 1, 0));
+        assertValidationError(() -> projectService.getProjects(null, null, null, null, null, 1, 101));
+        verify(projectRepository, never()).searchProjects(any(), any(), any(), any(), any());
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -330,10 +415,9 @@ class ProjectServiceImplTest {
 
     @Test
     void addMembers_shouldThrowValidationError_whenProjectInactive() {
-        when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
         Project inactive = project();
         inactive.setIsActive(false);
-        when(projectRepository.findByProjectIdAndDeletedAtIsNull(PROJECT_ID)).thenReturn(Optional.of(inactive));
+        givenProjectManagerOf(inactive);
 
         assertValidationError(() -> projectService.addMembers(PROJECT_ID, addRequest(4L)));
         verify(userRepository, never()).findByUserIdAndDeletedAtIsNull(anyLong());
@@ -342,8 +426,7 @@ class ProjectServiceImplTest {
 
     @Test
     void addMembers_shouldThrowValidationError_whenUserIdDuplicatedInRequest() {
-        when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
-        when(projectRepository.findByProjectIdAndDeletedAtIsNull(PROJECT_ID)).thenReturn(Optional.of(project()));
+        givenProjectManagerOf(project());
 
         assertValidationError(() -> projectService.addMembers(PROJECT_ID, addRequest(4L, 4L)));
         verify(projectMemberRepository, never()).saveAllAndFlush(anyList());
@@ -351,8 +434,7 @@ class ProjectServiceImplTest {
 
     @Test
     void addMembers_shouldThrowNotFound_whenUserMissingOrSoftDeleted() {
-        when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
-        when(projectRepository.findByProjectIdAndDeletedAtIsNull(PROJECT_ID)).thenReturn(Optional.of(project()));
+        givenProjectManagerOf(project());
         when(userRepository.findByUserIdAndDeletedAtIsNull(77L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> projectService.addMembers(PROJECT_ID, addRequest(77L)))
@@ -363,8 +445,7 @@ class ProjectServiceImplTest {
 
     @Test
     void addMembers_shouldInsertNewMember_whenNeverJoined() {
-        when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
-        when(projectRepository.findByProjectIdAndDeletedAtIsNull(PROJECT_ID)).thenReturn(Optional.of(project()));
+        givenProjectManagerOf(project());
         when(userRepository.findByUserIdAndDeletedAtIsNull(4L)).thenReturn(Optional.of(user(4L)));
         when(projectMemberRepository.findById(new ProjectMemberId(PROJECT_ID, 4L))).thenReturn(Optional.empty());
 
@@ -380,9 +461,8 @@ class ProjectServiceImplTest {
     }
 
     @Test
-    void addMembers_shouldRestoreSoftDeletedMember_insteadOfInsert() {
-        when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
-        when(projectRepository.findByProjectIdAndDeletedAtIsNull(PROJECT_ID)).thenReturn(Optional.of(project()));
+    void addMembers_shouldRestoreSoftDeletedMember_asNormalMember_insteadOfInsert() {
+        givenProjectManagerOf(project());
         when(userRepository.findByUserIdAndDeletedAtIsNull(5L)).thenReturn(Optional.of(user(5L)));
         ProjectMember softDeleted = ProjectMember.builder()
                 .id(new ProjectMemberId(PROJECT_ID, 5L))
@@ -403,8 +483,7 @@ class ProjectServiceImplTest {
 
     @Test
     void addMembers_shouldThrowDuplicate_andSaveNothing_whenAnyMemberAlreadyActive() {
-        when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
-        when(projectRepository.findByProjectIdAndDeletedAtIsNull(PROJECT_ID)).thenReturn(Optional.of(project()));
+        givenProjectManagerOf(project());
         when(userRepository.findByUserIdAndDeletedAtIsNull(4L)).thenReturn(Optional.of(user(4L)));
         when(userRepository.findByUserIdAndDeletedAtIsNull(2L)).thenReturn(Optional.of(user(2L)));
         when(projectMemberRepository.findById(new ProjectMemberId(PROJECT_ID, 4L))).thenReturn(Optional.empty());
@@ -423,8 +502,7 @@ class ProjectServiceImplTest {
 
     @Test
     void addMembers_shouldThrowDuplicate_whenConcurrentInsertViolatesPrimaryKey() {
-        when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
-        when(projectRepository.findByProjectIdAndDeletedAtIsNull(PROJECT_ID)).thenReturn(Optional.of(project()));
+        givenProjectManagerOf(project());
         when(userRepository.findByUserIdAndDeletedAtIsNull(4L)).thenReturn(Optional.of(user(4L)));
         when(projectMemberRepository.findById(new ProjectMemberId(PROJECT_ID, 4L))).thenReturn(Optional.empty());
         when(projectMemberRepository.saveAllAndFlush(anyList()))
@@ -436,14 +514,51 @@ class ProjectServiceImplTest {
                         .isEqualTo(ErrorCode.DUPLICATE_PROJECT_MEMBER));
     }
 
+    @Test
+    void addMembers_shouldThrowForbidden_whenManagerIsNotProjectManager() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
+        when(projectRepository.findByProjectIdAndDeletedAtIsNull(PROJECT_ID)).thenReturn(Optional.of(project()));
+        when(projectMemberRepository.findById(new ProjectMemberId(PROJECT_ID, MANAGER.userId())))
+                .thenReturn(Optional.empty());
+
+        assertForbidden(() -> projectService.addMembers(PROJECT_ID, addRequest(4L)));
+        verify(userRepository, never()).findByUserIdAndDeletedAtIsNull(anyLong());
+        verify(projectMemberRepository, never()).saveAllAndFlush(anyList());
+    }
+
+    @Test
+    void addMembers_shouldThrowValidationError_whenRequestingManagerRole() {
+        givenProjectManagerOf(project());
+        AddProjectMembersRequest request = AddProjectMembersRequest.builder()
+                .members(List.of(AddProjectMembersRequest.MemberItem.builder()
+                        .userId(4L)
+                        .isManager(true)
+                        .build()))
+                .build();
+
+        assertValidationError(() -> projectService.addMembers(PROJECT_ID, request));
+        verify(userRepository, never()).findByUserIdAndDeletedAtIsNull(anyLong());
+        verify(projectMemberRepository, never()).saveAllAndFlush(anyList());
+    }
+
     // ---------------------------------------------------------------------------------------------
     // API-17: removeMember (POP-02)
     // ---------------------------------------------------------------------------------------------
 
     @Test
-    void removeMember_shouldSoftDeleteMember_whenValid() {
+    void removeMember_shouldThrowForbidden_whenManagerIsNotProjectManager() {
         when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
         when(projectRepository.findByProjectIdAndDeletedAtIsNull(PROJECT_ID)).thenReturn(Optional.of(project()));
+        when(projectMemberRepository.findById(new ProjectMemberId(PROJECT_ID, MANAGER.userId())))
+                .thenReturn(Optional.of(member(MANAGER.userId(), "sato kenji", "佐藤 健司", false)));
+
+        assertForbidden(() -> projectService.removeMember(PROJECT_ID, 2L));
+        verify(projectMemberRepository, never()).save(any());
+    }
+
+    @Test
+    void removeMember_shouldSoftDeleteMember_whenValid() {
+        givenProjectManagerOf(project());
         ProjectMember target = member(2L, "suzuki haruka", "鈴木 春香", false);
         when(projectMemberRepository.findById(new ProjectMemberId(PROJECT_ID, 2L))).thenReturn(Optional.of(target));
 
@@ -478,18 +593,15 @@ class ProjectServiceImplTest {
 
     @Test
     void removeMember_shouldThrowValidationError_whenRemovingSelf() {
-        when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
-        when(projectRepository.findByProjectIdAndDeletedAtIsNull(PROJECT_ID)).thenReturn(Optional.of(project()));
+        givenProjectManagerOf(project());
 
         assertValidationError(() -> projectService.removeMember(PROJECT_ID, MANAGER.userId()));
-        verify(projectMemberRepository, never()).findById(any());
         verify(projectMemberRepository, never()).save(any());
     }
 
     @Test
     void removeMember_shouldThrowValidationError_whenTargetIsProjectManager() {
-        when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
-        when(projectRepository.findByProjectIdAndDeletedAtIsNull(PROJECT_ID)).thenReturn(Optional.of(project()));
+        givenProjectManagerOf(project());
         ProjectMember manager = member(3L, "takahashi aoi", "高橋 葵", true);
         when(projectMemberRepository.findById(new ProjectMemberId(PROJECT_ID, 3L))).thenReturn(Optional.of(manager));
 
@@ -500,8 +612,7 @@ class ProjectServiceImplTest {
 
     @Test
     void removeMember_shouldThrowNotFound_whenNotMember() {
-        when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
-        when(projectRepository.findByProjectIdAndDeletedAtIsNull(PROJECT_ID)).thenReturn(Optional.of(project()));
+        givenProjectManagerOf(project());
         when(projectMemberRepository.findById(new ProjectMemberId(PROJECT_ID, 4L))).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> projectService.removeMember(PROJECT_ID, 4L))
@@ -511,8 +622,7 @@ class ProjectServiceImplTest {
 
     @Test
     void removeMember_shouldThrowNotFound_whenAlreadySoftDeleted() {
-        when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
-        when(projectRepository.findByProjectIdAndDeletedAtIsNull(PROJECT_ID)).thenReturn(Optional.of(project()));
+        givenProjectManagerOf(project());
         ProjectMember removed = member(4L, "alex mckenzie", "アレキサンダー・マッケンジー", false);
         removed.setDeletedAt(LocalDateTime.of(2026, 11, 1, 9, 0));
         when(projectMemberRepository.findById(new ProjectMemberId(PROJECT_ID, 4L))).thenReturn(Optional.of(removed));
@@ -656,6 +766,329 @@ class ProjectServiceImplTest {
         assertThat(members.get(0).getIsManager()).isTrue();
         assertThat(members.get(1).getId()).isEqualTo(new ProjectMemberId(100L, 4L));
         assertThat(members.get(1).getIsManager()).isFalse();
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // API-13: canManageProject / canEditProjectCode
+    // ---------------------------------------------------------------------------------------------
+
+    @Test
+    void getProjectDetail_shouldAllowManageAndCodeEdit_whenProjectManagerAndNoWorkLogs() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
+        when(projectRepository.findByProjectIdAndDeletedAtIsNull(PROJECT_ID)).thenReturn(Optional.of(project()));
+        when(projectMemberRepository.findActiveMembersWithUser(PROJECT_ID)).thenReturn(List.of(
+                member(1L, "sato kenji", "佐藤 健司", true)));
+        when(dailyLogDetailRepository.existsByProject_ProjectIdAndDeletedAtIsNull(PROJECT_ID)).thenReturn(false);
+
+        ProjectDetailResponse result = projectService.getProjectDetail(PROJECT_ID);
+
+        assertThat(result.isCanManageProject()).isTrue();
+        assertThat(result.isCanAddMember()).isTrue();
+        assertThat(result.isCanEditProjectCode()).isTrue();
+    }
+
+    @Test
+    void getProjectDetail_shouldLockCodeEdit_whenProjectHasWorkLogs() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
+        when(projectRepository.findByProjectIdAndDeletedAtIsNull(PROJECT_ID)).thenReturn(Optional.of(project()));
+        when(projectMemberRepository.findActiveMembersWithUser(PROJECT_ID)).thenReturn(List.of(
+                member(1L, "sato kenji", "佐藤 健司", true)));
+        when(dailyLogDetailRepository.existsByProject_ProjectIdAndDeletedAtIsNull(PROJECT_ID)).thenReturn(true);
+
+        ProjectDetailResponse result = projectService.getProjectDetail(PROJECT_ID);
+
+        assertThat(result.isCanManageProject()).isTrue();
+        assertThat(result.isCanEditProjectCode()).isFalse();
+    }
+
+    @Test
+    void getProjectDetail_shouldNotAllowManage_whenManagerIsOnlyNormalMember() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
+        when(projectRepository.findByProjectIdAndDeletedAtIsNull(PROJECT_ID)).thenReturn(Optional.of(project()));
+        when(projectMemberRepository.findActiveMembersWithUser(PROJECT_ID)).thenReturn(List.of(
+                member(1L, "sato kenji", "佐藤 健司", false),
+                member(3L, "takahashi aoi", "高橋 葵", true)));
+
+        ProjectDetailResponse result = projectService.getProjectDetail(PROJECT_ID);
+
+        assertThat(result.isCanAddMember()).isFalse();
+        assertThat(result.isCanManageProject()).isFalse();
+        assertThat(result.isCanEditProjectCode()).isFalse();
+        verify(dailyLogDetailRepository, never()).existsByProject_ProjectIdAndDeletedAtIsNull(anyLong());
+    }
+
+    @Test
+    void getProjectDetail_shouldNotAllowManage_whenStaffEvenIfProjectManagerFlag() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(STAFF);
+        when(projectRepository.findByProjectIdAndDeletedAtIsNull(PROJECT_ID)).thenReturn(Optional.of(project()));
+        when(projectMemberRepository.existsByIdProjectIdAndIdUserIdAndDeletedAtIsNull(PROJECT_ID, 2L))
+                .thenReturn(true);
+        when(projectMemberRepository.findActiveMembersWithUser(PROJECT_ID)).thenReturn(List.of(
+                member(2L, "suzuki haruka", "鈴木 春香", true)));
+
+        ProjectDetailResponse result = projectService.getProjectDetail(PROJECT_ID);
+
+        assertThat(result.isCanManageProject()).isFalse();
+        assertThat(result.isCanEditProjectCode()).isFalse();
+    }
+
+    @Test
+    void getProjectDetail_shouldLockCodeEdit_whenProjectClosed() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
+        Project closed = project();
+        closed.setIsActive(false);
+        when(projectRepository.findByProjectIdAndDeletedAtIsNull(PROJECT_ID)).thenReturn(Optional.of(closed));
+        when(projectMemberRepository.findActiveMembersWithUser(PROJECT_ID)).thenReturn(List.of(
+                member(1L, "sato kenji", "佐藤 健司", true)));
+
+        ProjectDetailResponse result = projectService.getProjectDetail(PROJECT_ID);
+
+        assertThat(result.isCanManageProject()).isTrue();
+        assertThat(result.isCanEditProjectCode()).isFalse();
+        verify(dailyLogDetailRepository, never()).existsByProject_ProjectIdAndDeletedAtIsNull(anyLong());
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // API-18: updateProject (POP-04 chế độ sửa)
+    // ---------------------------------------------------------------------------------------------
+
+    @Test
+    void updateProject_shouldTrimAndUpdateName_whenCodeUnchanged_evenIfWorkLogsExist() {
+        Project target = givenProjectManagerOf(project());
+        when(projectRepository.saveAndFlush(target)).thenReturn(target);
+
+        CreateProjectResponse result = projectService.updateProject(
+                PROJECT_ID, updateRequest("  Hệ thống HR v2  ", " PRJ-001 "));
+
+        assertThat(result.getProjectName()).isEqualTo("Hệ thống HR v2");
+        assertThat(result.getProjectCode()).isEqualTo("PRJ-001");
+        assertThat(result.isActive()).isTrue();
+        // Mã không đổi -> không cần kiểm tra giờ công / trùng mã.
+        verify(dailyLogDetailRepository, never()).existsByProject_ProjectIdAndDeletedAtIsNull(anyLong());
+        verify(projectRepository, never()).existsByProjectCodeAndProjectIdNot(any(), anyLong());
+    }
+
+    @Test
+    void updateProject_shouldChangeCode_whenNoWorkLogsAndNotDuplicated() {
+        Project target = givenProjectManagerOf(project());
+        when(dailyLogDetailRepository.existsByProject_ProjectIdAndDeletedAtIsNull(PROJECT_ID)).thenReturn(false);
+        when(projectRepository.existsByProjectCodeAndProjectIdNot("PRJ-099", PROJECT_ID)).thenReturn(false);
+        when(projectRepository.saveAndFlush(target)).thenReturn(target);
+
+        CreateProjectResponse result =
+                projectService.updateProject(PROJECT_ID, updateRequest("Hệ thống HR", "PRJ-099"));
+
+        assertThat(result.getProjectCode()).isEqualTo("PRJ-099");
+        assertThat(target.getProjectCode()).isEqualTo("PRJ-099");
+    }
+
+    @Test
+    void updateProject_shouldTreatCaseOnlyChangeAsCodeChange() {
+        givenProjectManagerOf(project());
+        when(dailyLogDetailRepository.existsByProject_ProjectIdAndDeletedAtIsNull(PROJECT_ID)).thenReturn(true);
+
+        assertValidationError(() -> projectService.updateProject(
+                PROJECT_ID, updateRequest("Hệ thống HR", "prj-001")));
+        verify(projectRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void updateProject_shouldThrowValidationError_whenChangingCodeAfterWorkLogs() {
+        givenProjectManagerOf(project());
+        when(dailyLogDetailRepository.existsByProject_ProjectIdAndDeletedAtIsNull(PROJECT_ID)).thenReturn(true);
+
+        assertThatThrownBy(() -> projectService.updateProject(
+                PROJECT_ID, updateRequest("Hệ thống HR", "PRJ-099")))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException businessEx = (BusinessException) ex;
+                    assertThat(businessEx.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(businessEx.getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR);
+                    assertThat(businessEx.getDetails()).isInstanceOf(java.util.Map.class);
+                    assertThat(((java.util.Map<?, ?>) businessEx.getDetails()).containsKey("projectCode")).isTrue();
+                });
+        verify(projectRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void updateProject_shouldThrowDuplicate_whenNewCodeUsedByOtherProject() {
+        givenProjectManagerOf(project());
+        when(dailyLogDetailRepository.existsByProject_ProjectIdAndDeletedAtIsNull(PROJECT_ID)).thenReturn(false);
+        when(projectRepository.existsByProjectCodeAndProjectIdNot("PRJ-002", PROJECT_ID)).thenReturn(true);
+
+        assertDuplicateProjectCode(() -> projectService.updateProject(
+                PROJECT_ID, updateRequest("Hệ thống HR", "PRJ-002")));
+        verify(projectRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void updateProject_shouldThrowDuplicate_whenConcurrentUpdateViolatesUniqueCode() {
+        givenProjectManagerOf(project());
+        when(dailyLogDetailRepository.existsByProject_ProjectIdAndDeletedAtIsNull(PROJECT_ID)).thenReturn(false);
+        when(projectRepository.existsByProjectCodeAndProjectIdNot("PRJ-099", PROJECT_ID)).thenReturn(false);
+        when(projectRepository.saveAndFlush(any(Project.class)))
+                .thenThrow(new DataIntegrityViolationException("Duplicate entry"));
+
+        assertDuplicateProjectCode(() -> projectService.updateProject(
+                PROJECT_ID, updateRequest("Hệ thống HR", "PRJ-099")));
+    }
+
+    @Test
+    void updateProject_shouldThrowValidationError_whenProjectClosed() {
+        Project closed = project();
+        closed.setIsActive(false);
+        givenProjectManagerOf(closed);
+
+        assertValidationError(() -> projectService.updateProject(
+                PROJECT_ID, updateRequest("Hệ thống HR v2", "PRJ-001")));
+        verify(projectRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void updateProject_shouldThrowValidationError_whenNameOrCodeBlankOrTooLong() {
+        givenProjectManagerOf(project());
+
+        assertValidationError(() -> projectService.updateProject(PROJECT_ID, updateRequest("  ", "PRJ-001")));
+        assertValidationError(() -> projectService.updateProject(PROJECT_ID, updateRequest("Hệ thống HR", " ")));
+        assertValidationError(() -> projectService.updateProject(PROJECT_ID, updateRequest(
+                "あ".repeat(CreateProjectRequest.PROJECT_NAME_MAX_LENGTH + 1), "PRJ-001")));
+        assertValidationError(() -> projectService.updateProject(PROJECT_ID, updateRequest(
+                "Hệ thống HR", "C".repeat(CreateProjectRequest.PROJECT_CODE_MAX_LENGTH + 1))));
+        verify(projectRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void updateProject_shouldThrowForbidden_whenStaff() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(STAFF);
+
+        assertForbidden(() -> projectService.updateProject(PROJECT_ID, updateRequest("X", "PRJ-001")));
+        verify(projectRepository, never()).findByProjectIdAndDeletedAtIsNull(anyLong());
+    }
+
+    @Test
+    void updateProject_shouldThrowForbidden_whenManagerIsNotProjectManager() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
+        when(projectRepository.findByProjectIdAndDeletedAtIsNull(PROJECT_ID)).thenReturn(Optional.of(project()));
+        when(projectMemberRepository.findById(new ProjectMemberId(PROJECT_ID, MANAGER.userId())))
+                .thenReturn(Optional.of(member(MANAGER.userId(), "sato kenji", "佐藤 健司", false)));
+
+        assertForbidden(() -> projectService.updateProject(PROJECT_ID, updateRequest("X", "PRJ-001")));
+        verify(projectRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void updateProject_shouldThrowForbidden_whenProjectManagerWasRemoved() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
+        when(projectRepository.findByProjectIdAndDeletedAtIsNull(PROJECT_ID)).thenReturn(Optional.of(project()));
+        ProjectMember removed = member(MANAGER.userId(), "sato kenji", "佐藤 健司", true);
+        removed.setDeletedAt(LocalDateTime.of(2026, 11, 1, 9, 0));
+        when(projectMemberRepository.findById(new ProjectMemberId(PROJECT_ID, MANAGER.userId())))
+                .thenReturn(Optional.of(removed));
+
+        assertForbidden(() -> projectService.updateProject(PROJECT_ID, updateRequest("X", "PRJ-001")));
+    }
+
+    @Test
+    void updateProject_shouldThrowNotFound_whenProjectMissingOrSoftDeleted() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
+        when(projectRepository.findByProjectIdAndDeletedAtIsNull(999L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> projectService.updateProject(999L, updateRequest("X", "PRJ-001")))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // API-19: updateProjectStatus (POP-02)
+    // ---------------------------------------------------------------------------------------------
+
+    @Test
+    void updateProjectStatus_shouldCloseActiveProject() {
+        Project target = givenProjectManagerOf(project());
+        when(projectRepository.save(target)).thenReturn(target);
+
+        CreateProjectResponse result = projectService.updateProjectStatus(PROJECT_ID, statusRequest(false));
+
+        assertThat(result.isActive()).isFalse();
+        assertThat(target.getIsActive()).isFalse();
+    }
+
+    @Test
+    void updateProjectStatus_shouldReopenClosedProject() {
+        Project closed = project();
+        closed.setIsActive(false);
+        Project target = givenProjectManagerOf(closed);
+        when(projectRepository.save(target)).thenReturn(target);
+
+        CreateProjectResponse result = projectService.updateProjectStatus(PROJECT_ID, statusRequest(true));
+
+        assertThat(result.isActive()).isTrue();
+        assertThat(target.getIsActive()).isTrue();
+    }
+
+    @Test
+    void updateProjectStatus_shouldThrowValidationError_whenStatusUnchanged() {
+        givenProjectManagerOf(project());
+        assertValidationError(() -> projectService.updateProjectStatus(PROJECT_ID, statusRequest(true)));
+
+        Project closed = project();
+        closed.setIsActive(false);
+        givenProjectManagerOf(closed);
+        assertValidationError(() -> projectService.updateProjectStatus(PROJECT_ID, statusRequest(false)));
+
+        verify(projectRepository, never()).save(any());
+    }
+
+    @Test
+    void updateProjectStatus_shouldThrowForbidden_whenStaffOrNotProjectManager() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(STAFF);
+        assertForbidden(() -> projectService.updateProjectStatus(PROJECT_ID, statusRequest(false)));
+
+        when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
+        when(projectRepository.findByProjectIdAndDeletedAtIsNull(PROJECT_ID)).thenReturn(Optional.of(project()));
+        when(projectMemberRepository.findById(new ProjectMemberId(PROJECT_ID, MANAGER.userId())))
+                .thenReturn(Optional.empty());
+        assertForbidden(() -> projectService.updateProjectStatus(PROJECT_ID, statusRequest(false)));
+
+        verify(projectRepository, never()).save(any());
+    }
+
+    @Test
+    void updateProjectStatus_shouldThrowNotFound_whenProjectMissingOrSoftDeleted() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
+        when(projectRepository.findByProjectIdAndDeletedAtIsNull(999L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> projectService.updateProjectStatus(999L, statusRequest(false)))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    /** MANAGER đăng nhập là manager active của dự án `target`. */
+    private Project givenProjectManagerOf(Project target) {
+        when(currentUserProvider.getCurrentUser()).thenReturn(MANAGER);
+        when(projectRepository.findByProjectIdAndDeletedAtIsNull(PROJECT_ID)).thenReturn(Optional.of(target));
+        when(projectMemberRepository.findById(new ProjectMemberId(PROJECT_ID, MANAGER.userId())))
+                .thenReturn(Optional.of(member(MANAGER.userId(), "sato kenji", "佐藤 健司", true)));
+        return target;
+    }
+
+    private UpdateProjectRequest updateRequest(String projectName, String projectCode) {
+        return UpdateProjectRequest.builder()
+                .projectName(projectName)
+                .projectCode(projectCode)
+                .build();
+    }
+
+    private UpdateProjectStatusRequest statusRequest(boolean isActive) {
+        return UpdateProjectStatusRequest.builder().isActive(isActive).build();
+    }
+
+    private void assertForbidden(ThrowingCallable call) {
+        assertThatThrownBy(call)
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException businessEx = (BusinessException) ex;
+                    assertThat(businessEx.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+                    assertThat(businessEx.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN_ACCESS);
+                });
     }
 
     private CreateProjectRequest createRequest(String projectName, String projectCode) {

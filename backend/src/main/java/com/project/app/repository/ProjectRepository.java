@@ -27,11 +27,18 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
     boolean existsByProjectCode(String projectCode);
 
     /**
+     * API-18 (POP-04 chế độ sửa): kiểm tra mã mới có trùng dự án KHÁC không (loại trừ chính dự án đang sửa).
+     * Không lọc deleted_at, cùng lý do với {@link #existsByProjectCode(String)}.
+     */
+    boolean existsByProjectCodeAndProjectIdNot(String projectCode, Long projectId);
+
+    /**
      * SCR-04 / API-12: tìm dự án chưa xóa mềm có phân trang.
      *
-     * @param memberUserId null = không lọc theo thành viên (MANAGER); khác null = chỉ dự án user đang tham gia (STAFF)
-     * @param keyword      null = không lọc; đã được escape ký tự `!`, `%`, `_` bằng ký tự escape `!`
-     * @param isActive     null = cả active và inactive
+     * @param memberUserId  null = không lọc theo thành viên (MANAGER); khác null = chỉ dự án user đang tham gia (STAFF)
+     * @param managerUserId null = không lọc; khác null = chỉ dự án user là manager active (bộ lọc `管理中`)
+     * @param keyword       null = không lọc; đã được escape ký tự `!`, `%`, `_` bằng ký tự escape `!`
+     * @param isActive      null = cả active và inactive
      */
     @Query("""
             SELECT p FROM Project p
@@ -44,9 +51,16 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
                     WHERE pm.id.projectId = p.projectId
                       AND pm.id.userId = :memberUserId
                       AND pm.deletedAt IS NULL))
+              AND (:managerUserId IS NULL OR EXISTS (
+                    SELECT 1 FROM ProjectMember pmm
+                    WHERE pmm.id.projectId = p.projectId
+                      AND pmm.id.userId = :managerUserId
+                      AND pmm.isManager = true
+                      AND pmm.deletedAt IS NULL))
             """)
     Page<Project> searchProjects(
             @Param("memberUserId") Long memberUserId,
+            @Param("managerUserId") Long managerUserId,
             @Param("keyword") String keyword,
             @Param("isActive") Boolean isActive,
             Pageable pageable);

@@ -1,4 +1,4 @@
-# POP-04. Popup Thêm mới Dự án – 新規プロジェクト追加ポップアップ
+# POP-04. Popup Thêm mới / Sửa Dự án – プロジェクト追加・編集ポップアップ
 
 > **Lưu ý đồng bộ:** Tài liệu bám sát `TEMPLATE-screen_3.md`, thiết kế `POP-04` (`image_ceefe9.jpg`), bảng chức năng mục 8 (`image_cee4fd.png`), sơ đồ ER (`projects`, `project_members`), và hợp đồng `API-14` (tạo dự án / kiểm tra trùng `projectCode`). POP-04 **không** dùng `API-15`, `API-16` (đó là API thêm thành viên của `POP-03`). Hãy rà lại đường dẫn endpoint chính xác trong `docs/01-api-contract-and-errors.md` và component UI trong `docs/02-design-system.md` khi đối chiếu code thực tế.
 
@@ -16,6 +16,7 @@
 | :--- | :--- | :--- |
 | `API-14` | `POST /api/v1/projects` | Tạo mới dự án, body `{ projectName, projectCode }` (POP-04 không gửi `memberIds`); `201 Created`, unwrap `ApiResponse<T>.data` (`projectId`, `projectCode`, `projectName`, `isActive`) |
 | `API-12` | `GET /api/v1/projects` | Gọi lại trên màn cha `SCR-04` sau khi đóng `POP-04` để tải lại danh sách dự án mới nhất |
+| `API-18` | `PUT /api/v1/projects/{projectId}` | **Chế độ sửa** (xem mục 5): lưu `{ projectName, projectCode }` của dự án đang mở trên `POP-02` |
 
 ## 3. Thành phần giao diện & Luồng thao tác
 
@@ -24,8 +25,8 @@
   - Icon thêm thư mục/dự án ở bên trái, tiêu đề modal: **`プロジェクトを追加`** (đồng bộ cách đặt tên với `POP-03` `メンバーを追加`).
   - Nút đóng **`×`** ở góc trên bên phải modal.
 - **Khu vực chính (Form / Table / Cards):**
-  - **Trường 1 – Tên dự án (`projectName`):** Nhãn **`プロジェクト名`** kèm badge **`必須`**, ô nhập liệu (`.form-input`), placeholder ví dụ: `例：勤怠管理システム開発`.
-  - **Trường 2 – Mã dự án (`projectCode`):** Nhãn **`プロジェクトコード`** kèm badge **`必須`**, ô nhập liệu (`.form-input`), placeholder ví dụ: `例：BBC123`.
+  - **Trường 1 – Tên dự án (`projectName`):** Nhãn **`プロジェクト名`** kèm dấu **`*`** màu đỏ (trường bắt buộc), ô nhập liệu (`.form-input`), placeholder ví dụ: `例：勤怠管理システム開発`.
+  - **Trường 2 – Mã dự án (`projectCode`):** Nhãn **`プロジェクトコード`** kèm dấu **`*`** màu đỏ (trường bắt buộc), ô nhập liệu (`.form-input`), placeholder ví dụ: `例：BBC123`.
   - **Khu vực nút bấm ở cuối form:**
     - Nút hủy: **`キャンセル`** (`BaseButton` kiểu secondary).
     - Nút xác nhận lưu: **`+ 追加`** (`BaseButton` kiểu primary màu xanh đậm — chỉ hiển thị cho `MANAGER`, bị disable khi đang gửi request).
@@ -51,3 +52,21 @@
   - `UNAUTHORIZED` / `401 Unauthorized`: Phiên hết hạn -> xóa state auth và điều hướng về `/login`.
   - Lỗi mạng / `5xx`: Hiển thị thông báo qua `useNotification`, giữ nguyên dữ liệu đã nhập trong form.
 - **Trạng thái màn hình:** Default (form mở sẵn với `projectName` và `projectCode` rỗng), Loading (đang submit API, disable nút `+ 追加` và `キャンセル`), Validation Error (hiển thị lỗi bắt buộc/định dạng ngay trên trường tương ứng, giữ nguyên giá trị nhập), Error (hiển thị lỗi từ BE/mạng mà vẫn giữ nguyên giá trị đã nhập).
+
+## 5. Chế độ sửa (`API-18`)
+
+- **Mở từ:** nút **`編集`** trên `POP-02`, chỉ hiện khi `canManageProject = true` (`MANAGER` và là manager active của dự án) và dự án đang hoạt động (`isActive = true`). Modal mở đè lên `POP-02`.
+- **Khác biệt so với chế độ thêm:**
+  - Tiêu đề: **`プロジェクトを編集`**; nút xác nhận: **`保存`** (`BaseButton` primary, loading `保存中...`).
+  - Form điền sẵn `projectName`, `projectCode` hiện tại (lấy từ `API-13`).
+  - Ô `projectCode`:
+    - `canEditProjectCode = true` (dự án chưa có giờ công): sửa được, validate giống chế độ thêm.
+    - `canEditProjectCode = false` (đã có giờ công): `readonly`, kèm chú thích `工数登録済みのためコードは変更できません。` ngay dưới ô.
+  - Validation phía client giống chế độ thêm (bắt buộc, trim, 75 / 20 ký tự).
+- **Luồng:** bấm **`保存`** -> gọi `API-18` -> thành công: đóng `POP-04`, `notifySuccess` (`プロジェクトを更新しました。`), gọi lại `API-13` trên `POP-02` và cập nhật card trên `SCR-04`. Bấm `キャンセル` / `×` / `Esc` -> chỉ đóng `POP-04`, giữ nguyên `POP-02`.
+- **Xử lý Error Code từ BE:**
+  - `DUPLICATE_PROJECT_CODE` / `409`: lỗi `このプロジェクトコードは既に使用されています。` dưới ô `プロジェクトコード`, giữ dữ liệu.
+  - `VALIDATION_ERROR` / `400`: lỗi theo field (`data.projectName` / `data.projectCode`, VD đổi mã khi đã có giờ công) dưới ô tương ứng; nếu dự án đã bị kết thúc ở nơi khác (không có field) -> `notifyError` với message từ BE, đóng `POP-04` và gọi lại `API-13`.
+  - `FORBIDDEN_ACCESS` / `403`: `notifyError('プロジェクトを編集する権限がありません。')`, đóng `POP-04`.
+  - `RESOURCE_NOT_FOUND` / `404`: `notifyError('プロジェクトが見つかりませんでした。')`, đóng `POP-04` và `POP-02`.
+  - Lỗi mạng / `5xx`: `notifyError`, giữ dữ liệu đã nhập.

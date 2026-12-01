@@ -6,6 +6,7 @@ import com.project.app.common.exception.ResourceNotFoundException;
 import com.project.app.dto.response.SelectableUserListResponse;
 import com.project.app.dto.response.SelectableUserResponse;
 import com.project.app.mapper.UserMapper;
+import com.project.app.repository.ProjectMemberRepository;
 import com.project.app.repository.ProjectRepository;
 import com.project.app.repository.UserRepository;
 import com.project.app.security.CurrentUser;
@@ -28,6 +29,7 @@ public class UserServiceImpl implements UserService {
     private final CurrentUserProvider currentUserProvider;
     private final UserRepository userRepository;
     private final ProjectRepository projectRepository;
+    private final ProjectMemberRepository projectMemberRepository;
     private final UserMapper userMapper;
 
     @Override
@@ -51,9 +53,18 @@ public class UserServiceImpl implements UserService {
                 ? null
                 : ProjectServiceImpl.escapeLike(trimmedKeyword);
 
-        if (excludeProjectId != null
-                && projectRepository.findByProjectIdAndDeletedAtIsNull(excludeProjectId).isEmpty()) {
-            throw new ResourceNotFoundException("Project", "projectId", excludeProjectId);
+        if (excludeProjectId != null) {
+            if (projectRepository.findByProjectIdAndDeletedAtIsNull(excludeProjectId).isEmpty()) {
+                throw new ResourceNotFoundException("Project", "projectId", excludeProjectId);
+            }
+            // POP-03: chỉ manager của dự án mới được tìm nhân viên để thêm vào dự án đó.
+            if (!ProjectServiceImpl.isActiveProjectManager(
+                    projectMemberRepository, excludeProjectId, currentUser.userId())) {
+                throw new BusinessException(
+                        HttpStatus.FORBIDDEN,
+                        ErrorCode.FORBIDDEN_ACCESS,
+                        "Only the project manager can search users to add to this project");
+            }
         }
 
         List<SelectableUserResponse> users = userRepository

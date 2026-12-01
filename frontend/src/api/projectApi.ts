@@ -11,6 +11,7 @@ import type {
   RemoveProjectMemberResponse,
   SelectableUser,
   SelectableUserListResponse,
+  UpdateProjectRequest,
 } from '@/types/project';
 
 export const projectApi = {
@@ -29,6 +30,12 @@ export const projectApi = {
     if (params.memberOnly) {
       query.memberOnly = true;
     }
+    if (params.managedOnly) {
+      query.managedOnly = true;
+    }
+    if (params.sort) {
+      query.sort = params.sort;
+    }
     const { data } = await axiosClient.get<ApiResponse<ProjectListResponse>>('/projects', {
       params: query,
     });
@@ -38,6 +45,27 @@ export const projectApi = {
   /** API-14: tạo dự án mới (POP-04). Người tạo tự động là manager của dự án. */
   async createProject(body: CreateProjectRequest): Promise<CreateProjectResponse> {
     const { data } = await axiosClient.post<ApiResponse<CreateProjectResponse>>('/projects', body);
+    return data.data;
+  },
+
+  /** API-18: sửa dự án (POP-04 chế độ sửa). Chỉ manager của dự án. */
+  async updateProject(
+    projectId: number,
+    body: UpdateProjectRequest,
+  ): Promise<CreateProjectResponse> {
+    const { data } = await axiosClient.put<ApiResponse<CreateProjectResponse>>(
+      `/projects/${encodeURIComponent(String(projectId))}`,
+      body,
+    );
+    return data.data;
+  },
+
+  /** API-19: kết thúc (isActive = false) / mở lại (isActive = true) dự án (POP-02). */
+  async updateProjectStatus(projectId: number, isActive: boolean): Promise<CreateProjectResponse> {
+    const { data } = await axiosClient.patch<ApiResponse<CreateProjectResponse>>(
+      `/projects/${encodeURIComponent(String(projectId))}/status`,
+      { isActive },
+    );
     return data.data;
   },
 

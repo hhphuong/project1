@@ -86,6 +86,12 @@ SUM(details[].effortMinutes) == T
   - Hệ quả chấp nhận: nếu người dùng đã đổi dòng cũ sang dự án khác và lưu, sẽ không đổi ngược lại về dự án đã bị gỡ được nữa.
   - Trên UI `SCR-03`: dropdown dự án của dòng cũ vẫn hiển thị dự án đó (có thể kèm nhãn `（離脱済み）`); dropdown của dòng mới chỉ gồm dự án đang tham gia.
 - Phạm vi rủi ro được giới hạn bởi khóa sổ tháng (`BR-14`): sau `23:59:59` ngày `01` tháng `M+1`, toàn bộ tháng `M` bị khóa nên không còn sửa được.
+- **Dự án đã kết thúc (`projects.is_active = false`, `API-19`):** áp dụng **cùng cơ chế** như dự án đã bị gỡ ở trên:
+  - Dropdown chỉ gồm dự án đang hoạt động (đã có sẵn nhờ `isActive=true` khi gọi `API-12`).
+  - Validate khi lưu: dòng mới (`API-07`, hoặc dòng mới / đổi dự án trong `API-08`) trỏ vào dự án đã kết thúc -> `HTTP 400` (`errorCode: "VALIDATION_ERROR"`).
+  - Khi sửa ngày cũ (`API-08`): dòng đã có sẵn của dự án đã kết thúc **được giữ** và được chỉnh `effortMinutes` / `taskId`. Tập `projectId` hợp lệ khi lưu = (dự án user đang tham gia **và** đang hoạt động) **∪** (các `projectId` đã có trong bản ghi `dailyId` trước khi sửa).
+  - Trên UI `SCR-03`: dòng cũ vẫn hiển thị dự án đó (có thể kèm nhãn `（終了）`).
+  - Dự án được mở lại (`API-19` với `isActive = true`) thì chọn lại được bình thường; giờ công cũ luôn được tính trong Man-hours.
 
 ### BR-13: Giới hạn số dòng công việc trong ngày
 - Số dòng `details` khi đăng ký mới (`POP-01` / `API-07`) hoặc cập nhật (`SCR-03` / `API-08`) bắt buộc thỏa mãn:
@@ -112,11 +118,16 @@ SUM(details[].effortMinutes) == T
 - **BR-11 (`MANAGER`):**
   - Có toàn bộ quyền tự chấm công cho chính mình (`SCR-02`, `POP-01`, `SCR-03`).
   - Được xem bảng chấm công và chi tiết ngày của toàn bộ nhân viên (`SCR-05`, `POP-05`) ở chế độ **chỉ đọc (Read-only, tuyệt đối không sửa thay)**.
-- **Quản lý Dự án (`POP-02`, `POP-03`, `POP-04`, `API-14`, `API-15`, `API-16`, `API-17`):**
+- **Quản lý Dự án (`POP-02`, `POP-03`, `POP-04`, `API-14` ~ `API-19`):**
+  - **Nguyên tắc quyền:** `MANAGER` xem được **toàn bộ** dự án (`API-12`, `API-13`), nhưng chỉ **manager của dự án** (`MANAGER` có `project_members.is_manager = true AND deleted_at IS NULL` trong dự án đó — luôn là người tạo) mới được thêm / gỡ thành viên, sửa và chuyển trạng thái dự án; `MANAGER` khác chỉ xem, gọi API -> `403 FORBIDDEN_ACCESS`. `API-13` trả `canAddMember` = `canManageProject` để FE ẩn/hiện nút.
   - Tạo dự án (`API-14`): Chỉ `MANAGER`. Nhập tay bắt buộc `projectCode` (<= 20 ký tự, `UNIQUE` -> trùng trả `409 DUPLICATE_PROJECT_CODE`) và `projectName` (<= 75 ký tự). Trong cùng 1 `@Transactional`, lưu `projects` (`is_active = true`) và tự động thêm người tạo vào `project_members` với `is_manager = true`.
-  - Tìm nhân viên để thêm (`API-15`): Chỉ `MANAGER`. Chỉ trả `users.deleted_at IS NULL`; `excludeProjectId` loại thành viên **đang active** của dự án (người từng bị xóa mềm vẫn được trả về để khôi phục).
-  - Thêm thành viên (`API-16`): Chỉ `MANAGER`, bọc `@Transactional`. Dự án đã kết thúc (`is_active = false`) -> không cho thêm (`400 VALIDATION_ERROR`); `userId` trùng nhau trong request -> `400 VALIDATION_ERROR`. Khóa chính `project_members` là `(project_id, user_id)`: nếu thành viên đang active -> `409 DUPLICATE_PROJECT_MEMBER` (all-or-nothing, không thêm ai); nếu từng bị xóa mềm (`deleted_at IS NOT NULL`) -> khôi phục `deleted_at = NULL` và cập nhật `is_manager` (không `INSERT` để tránh trùng PK). `POP-03` luôn thêm với `is_manager = false`.
-  - Gỡ thành viên (`API-17`): Chỉ `MANAGER`, bọc `@Transactional`, **xóa mềm** (`deleted_at = NOW()`). Không được gỡ chính mình và không được gỡ thành viên có `is_manager = true` (dự án luôn còn ít nhất 1 manager) -> `400 VALIDATION_ERROR`; người không phải thành viên active -> `404 RESOURCE_NOT_FOUND`. Cho phép gỡ cả khi dự án đã kết thúc. Giờ công đã ghi (`daily_log_details`) của người bị gỡ vẫn giữ nguyên và vẫn được tính trong thống kê Man-hours.
+  - Tìm nhân viên để thêm (`API-15`): Chỉ `MANAGER`; khi truyền `excludeProjectId` thì phải là manager của dự án đó (`403`). Chỉ trả `users.deleted_at IS NULL`; `excludeProjectId` loại thành viên **đang active** của dự án (người từng bị xóa mềm vẫn được trả về để khôi phục).
+  - Thêm thành viên (`API-16`): Chỉ manager của dự án, bọc `@Transactional`. Chỉ thêm với vai trò thành viên thường: `isManager = true` -> `400 VALIDATION_ERROR` (không có chức năng chỉ định thêm manager). Dự án đã kết thúc (`is_active = false`) -> không cho thêm (`400 VALIDATION_ERROR`); `userId` trùng nhau trong request -> `400 VALIDATION_ERROR`. Khóa chính `project_members` là `(project_id, user_id)`: nếu thành viên đang active -> `409 DUPLICATE_PROJECT_MEMBER` (all-or-nothing, không thêm ai); nếu từng bị xóa mềm (`deleted_at IS NOT NULL`) -> khôi phục `deleted_at = NULL`, `is_manager = false` (không `INSERT` để tránh trùng PK).
+  - Gỡ thành viên (`API-17`): Chỉ manager của dự án, bọc `@Transactional`, **xóa mềm** (`deleted_at = NOW()`). Không được gỡ chính mình và không được gỡ thành viên có `is_manager = true` (dự án luôn còn ít nhất 1 manager) -> `400 VALIDATION_ERROR`; người không phải thành viên active -> `404 RESOURCE_NOT_FOUND`. Cho phép gỡ cả khi dự án đã kết thúc. Giờ công đã ghi (`daily_log_details`) của người bị gỡ vẫn giữ nguyên và vẫn được tính trong thống kê Man-hours.
+  - **Quyền sửa / chuyển trạng thái dự án (`API-18`, `API-19`):** chỉ manager của dự án (như trên); sai -> `403 FORBIDDEN_ACCESS`. `API-13` trả `canManageProject` để FE ẩn/hiện nút trên `POP-02`.
+  - **Dự án không có manager hợp lệ** (VD: manager duy nhất bị xóa mềm tài khoản, hoặc dữ liệu nhập tay gắn `is_manager = true` cho `STAFF`): không ai thao tác được trên UI -> xử lý trực tiếp trong MySQL (gắn `is_manager = true` cho một `MANAGER`), giống cách quản lý dữ liệu master.
+  - Sửa dự án (`API-18`, `POP-04` chế độ sửa): bọc `@Transactional`. Dự án đã kết thúc -> `400 VALIDATION_ERROR` (phải mở lại trước). `projectName` (<= 75) luôn sửa được. `projectCode` (<= 20) **chỉ đổi được khi dự án chưa có giờ công** (`NOT EXISTS daily_log_details WHERE project_id = ? AND deleted_at IS NULL`), đã có giờ công mà đổi mã -> `400 VALIDATION_ERROR`; mã mới trùng dự án khác (kể cả đã xóa mềm) -> `409 DUPLICATE_PROJECT_CODE`. Lý do giới hạn: báo cáo Man-hours / CSV hiển thị mã hiện tại, nên không đổi mã khi đã có số liệu.
+  - Chuyển trạng thái (`API-19`): bọc `@Transactional`, **2 chiều** `稼働中` ⇄ `終了` (`is_active` true/false), không xóa dữ liệu. Trạng thái gửi lên trùng trạng thái hiện tại -> `400 VALIDATION_ERROR`. Dự án đã kết thúc: không thêm thành viên (`API-16`), không sửa (`API-18`), không ghi giờ mới (`BR-16`), vẫn gỡ thành viên được (`API-17`).
 
 ## 5. Quy tắc Thống kê Man-hours & Xuất CSV Shift-JIS (BR-15)
 

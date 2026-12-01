@@ -1,26 +1,42 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { projectApi } from '@/api/projectApi';
 import BaseButton from '@/components/common/BaseButton.vue';
 import { useNotification } from '@/composables/useNotification';
 import { ApiClientError } from '@/types/api';
-import type { CreateProjectResponse } from '@/types/project';
+import type { CreateProjectResponse, EditableProject } from '@/types/project';
 
 /**
- * POP-04: Thêm mới Dự án (プロジェクトを追加). Chỉ MANAGER, mở từ SCR-04.
- * Thành công -> emit `created` (cha đóng popup, reload SCR-04 và notifySuccess).
+ * POP-04: Thêm mới / Sửa Dự án.
+ * - mode = 'create' (プロジェクトを追加): MANAGER, mở từ SCR-04, gọi API-14 -> emit `created`.
+ * - mode = 'edit' (プロジェクトを編集): manager của dự án, mở đè trên POP-02, gọi API-18 -> emit `updated`.
+ *   Ô mã chỉ sửa được khi `project.canEditProjectCode` (dự án chưa có giờ công).
  * Lỗi 4xx/5xx -> giữ nguyên dữ liệu đã nhập.
  */
 interface Props {
   open: boolean;
+  mode?: 'create' | 'edit';
+  /** Bắt buộc khi mode = 'edit'. */
+  project?: EditableProject | null;
 }
 
-const props = defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), {
+  mode: 'create',
+  project: null,
+});
 
 const emit = defineEmits<{
   (e: 'close'): void;
   (e: 'created', project: CreateProjectResponse): void;
+  (e: 'updated', project: CreateProjectResponse): void;
+  /** Chế độ sửa: dự án đã đổi ở nơi khác (đã kết thúc / không còn) -> cha đóng popup và tải lại POP-02. */
+  (e: 'stale'): void;
 }>();
+
+const isEdit = computed<boolean>(() => props.mode === 'edit');
+const codeLocked = computed<boolean>(() => isEdit.value && !props.project?.canEditProjectCode);
+const CODE_LOCKED_NOTE = '工数登録済みのためコードは変更できません。';
+const CODE_NOTE_ID = 'pop04-project-code-note';
 
 /** Khớp DDL `projects`: project_name VARCHAR(75), project_code VARCHAR(20). */
 const PROJECT_NAME_MAX_LENGTH = 75;
@@ -41,16 +57,16 @@ const submitting = ref<boolean>(false);
 const nameInputRef = ref<HTMLInputElement | null>(null);
 
 function resetState(): void {
-  form.projectName = '';
-  form.projectCode = '';
+  form.projectName = isEdit.value ? (props.project?.projectName ?? '') : '';
+  form.projectCode = isEdit.value ? (props.project?.projectCode ?? '') : '';
   errors.projectName = null;
   errors.projectCode = null;
   submitting.value = false;
 }
 
 watch(
-  () => props.open,
-  (isOpen) => {
+  () => [props.open, props.mode, props.project] as const,
+  ([isOpen]) => {
     resetState();
     if (isOpen) {
       void nextTick(() => nameInputRef.value?.focus());
@@ -115,8 +131,11 @@ function applyFieldErrors(details: Record<string, string> | undefined): boolean 
 }
 
 function handleSubmitError(err: unknown): void {
+  const failedMessage = isEdit.value
+    ? 'プロジェクトの更新に失敗しました。'
+    : 'プロジェクトの追加に失敗しました。';
   if (!(err instanceof ApiClientError)) {
-    notifyError('プロジェクトの追加に失敗しました。');
+    notifyError(failedMessage);
     return;
   }
   // 401 đã được axiosClient xử lý (xóa token + về /login).
@@ -124,8 +143,21 @@ function handleSubmitError(err: unknown): void {
     return;
   }
   if (err.status === 403 || err.errorCode === 'FORBIDDEN_ACCESS') {
-    notifyError('プロジェクトを追加する権限がありません。');
-    emit('close');
+    notifyError(
+      isEdit.value
+        ? 'プロジェクトを編集する権限がありません。'
+        : 'プロジェクトを追加する権限がありません。',
+    );
+    if (isEdit.value) {
+      emit('stale');
+    } else {
+      emit('close');
+    }
+    return;
+  }
+  if (isEdit.value && (err.status === 404 || err.errorCode === 'RESOURCE_NOT_FOUND')) {
+    notifyError('プロジェクトが見つかりませんでした。');
+    emit('stale');
     return;
   }
   if (err.status === 409 || err.errorCode === 'DUPLICATE_PROJECT_CODE') {
@@ -133,12 +165,17 @@ function handleSubmitError(err: unknown): void {
     return;
   }
   if (err.status === 400 || err.errorCode === 'VALIDATION_ERROR') {
-    if (!applyFieldErrors(err.details)) {
-      notifyError(err.message || '入力内容が正しくありません。');
+    if (applyFieldErrors(err.details)) {
+      return;
+    }
+    notifyError(err.message || '入力内容が正しくありません。');
+    // Chế độ sửa: lỗi không gắn field (VD: dự án vừa bị kết thúc ở nơi khác) -> tải lại POP-02.
+    if (isEdit.value) {
+      emit('stale');
     }
     return;
   }
-  notifyError('プロジェクトの追加に失敗しました。');
+  notifyError(failedMessage);
 }
 
 async function handleSubmit(): Promise<void> {
@@ -146,12 +183,23 @@ async function handleSubmit(): Promise<void> {
     return;
   }
 
+  const body = {
+    projectName: form.projectName.trim(),
+    projectCode: form.projectCode.trim(),
+  };
   submitting.value = true;
   try {
-    const created = await projectApi.createProject({
-      projectName: form.projectName.trim(),
-      projectCode: form.projectCode.trim(),
-    });
+    if (isEdit.value) {
+      if (!props.project) {
+        return;
+      }
+      const updated = await projectApi.updateProject(props.project.projectId, body);
+      if (props.open) {
+        emit('updated', updated);
+      }
+      return;
+    }
+    const created = await projectApi.createProject(body);
     if (props.open) {
       emit('created', created);
     }
@@ -189,7 +237,7 @@ onBeforeUnmount(() => {
 <template>
   <div
     v-if="open"
-    class="modal-overlay"
+    :class="['modal-overlay', { 'modal-overlay--stacked': isEdit }]"
     role="dialog"
     aria-modal="true"
     aria-labelledby="pop04-modal-title"
@@ -200,6 +248,21 @@ onBeforeUnmount(() => {
         <div class="modal-title-group">
           <span class="modal-title-icon" aria-hidden="true">
             <svg
+              v-if="isEdit"
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M12 20h9" />
+              <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+            </svg>
+            <svg
+              v-else
               width="18"
               height="18"
               viewBox="0 0 24 24"
@@ -216,7 +279,9 @@ onBeforeUnmount(() => {
               <line x1="9" y1="14" x2="15" y2="14" />
             </svg>
           </span>
-          <h2 id="pop04-modal-title" class="modal-title">プロジェクトを追加</h2>
+          <h2 id="pop04-modal-title" class="modal-title">
+            {{ isEdit ? 'プロジェクトを編集' : 'プロジェクトを追加' }}
+          </h2>
         </div>
 
         <button
@@ -247,14 +312,16 @@ onBeforeUnmount(() => {
       <div class="modal-body">
         <div class="form-group field">
           <label :for="NAME_INPUT_ID" class="field-label">
-            <span>プロジェクト名：</span>
-            <span class="required-badge">必須</span>
+            <span>プロジェクト名</span>
+            <span class="required-mark" aria-hidden="true">*</span>
+            <span class="sr-only">（必須）</span>
           </label>
           <input
             :id="NAME_INPUT_ID"
             ref="nameInputRef"
             v-model="form.projectName"
             type="text"
+            aria-required="true"
             :class="['form-input', { 'is-invalid': errors.projectName }]"
             placeholder="例：勤怠管理システム開発"
             :maxlength="PROJECT_NAME_MAX_LENGTH"
@@ -275,21 +342,29 @@ onBeforeUnmount(() => {
 
         <div class="form-group field">
           <label :for="CODE_INPUT_ID" class="field-label">
-            <span>プロジェクトコード：</span>
-            <span class="required-badge">必須</span>
+            <span>プロジェクトコード</span>
+            <span class="required-mark" aria-hidden="true">*</span>
+            <span class="sr-only">（必須）</span>
           </label>
           <input
             :id="CODE_INPUT_ID"
             v-model="form.projectCode"
             type="text"
-            :class="['form-input', { 'is-invalid': errors.projectCode }]"
+            aria-required="true"
+            :class="['form-input', { 'is-invalid': errors.projectCode, 'is-readonly': codeLocked }]"
             placeholder="例：BBC123"
             :maxlength="PROJECT_CODE_MAX_LENGTH"
             autocomplete="off"
+            :readonly="codeLocked"
             :disabled="submitting"
             :aria-invalid="errors.projectCode !== null"
-            :aria-describedby="errors.projectCode ? CODE_ERROR_ID : undefined"
+            :aria-describedby="
+              [errors.projectCode ? CODE_ERROR_ID : '', codeLocked ? CODE_NOTE_ID : '']
+                .filter(Boolean)
+                .join(' ') || undefined
+            "
           />
+          <p v-if="codeLocked" :id="CODE_NOTE_ID" class="field-note">{{ CODE_LOCKED_NOTE }}</p>
           <p
             v-if="errors.projectCode"
             :id="CODE_ERROR_ID"
@@ -309,10 +384,13 @@ onBeforeUnmount(() => {
             type="submit"
             variant="primary"
             :loading="submitting"
-            loading-text="追加中..."
+            :loading-text="isEdit ? '保存中...' : '追加中...'"
           >
-            <span aria-hidden="true">＋</span>
-            <span>追加</span>
+            <span v-if="isEdit">保存</span>
+            <template v-else>
+              <span aria-hidden="true">＋</span>
+              <span>追加</span>
+            </template>
           </BaseButton>
         </div>
       </div>
@@ -330,6 +408,11 @@ onBeforeUnmount(() => {
   justify-content: center;
   padding: 16px;
   background-color: var(--color-modal-overlay);
+}
+
+/* Chế độ sửa mở đè lên POP-02 (z-index: 100). */
+.modal-overlay--stacked {
+  z-index: 110;
 }
 
 .modal-card {
@@ -419,26 +502,31 @@ onBeforeUnmount(() => {
   margin-bottom: 0;
 }
 
-/* Thiết kế POP-04: nhãn bên trái, badge 必須 bên phải cùng hàng. */
 .field-label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
   font-size: 14px;
   font-weight: 700;
   color: var(--color-deep-ocean);
 }
 
-.required-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background-color: var(--color-brand-primary);
-  color: #ffffff;
-  font-size: 11px;
-  font-weight: 600;
+/* Trường bắt buộc: dấu * đỏ (chỉ để nhìn) + chữ ẩn `（必須）` cho trình đọc màn hình. */
+.required-mark {
+  color: var(--color-danger);
+  font-weight: 700;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .form-input.is-invalid {
@@ -448,6 +536,19 @@ onBeforeUnmount(() => {
 .field-error {
   margin: 0;
   font-size: 12px;
+}
+
+/* Chế độ sửa: mã dự án đã có giờ công -> chỉ đọc. */
+.form-input.is-readonly {
+  background-color: var(--color-ams-surface);
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+
+.field-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--color-text-muted);
 }
 
 /* Nút bấm nằm cuối form (theo thiết kế, không tách footer xám). */

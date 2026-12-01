@@ -12,7 +12,7 @@
 
 | Mã API | Method & Endpoint | Mục đích gọi trên màn này |
 | :--- | :--- | :--- |
-| `API-12` | `GET /api/v1/projects` | Tải danh sách dự án có phân trang và tìm kiếm. Query: `keyword` (tùy chọn, tìm theo `projectName`), `isActive` (tùy chọn — **FE không truyền** để lấy cả dự án đang hoạt động và đã kết thúc), `memberOnly` (**SCR-04 không truyền** — `MANAGER` xem toàn bộ dự án; param này dành cho dropdown chấm công `BR-16`), `page` (bắt đầu từ `1`), `size = 6`. Response (unwrap `ApiResponse<T>.data`): `canCreateProject`, `projects[]` (`projectId`, `projectCode`, `projectName`, `isActive`, `isManager`, `memberCount`, `memberPreviews` tối đa 3 người), `pagination`. |
+| `API-12` | `GET /api/v1/projects` | Tải danh sách dự án có phân trang và tìm kiếm. Query: `keyword` (tùy chọn, tìm theo `projectName`), `isActive` (tùy chọn — **FE không truyền** để lấy cả dự án đang hoạt động và đã kết thúc), `memberOnly` (**SCR-04 không truyền** — `MANAGER` xem toàn bộ dự án; param này dành cho dropdown chấm công `BR-16`), `managedOnly` (`true` khi `MANAGER` chọn bộ lọc **`管理中`**; không truyền khi `すべて`), `sort = NEWEST` (luôn gửi — dự án mới thêm đứng trước), `page` (bắt đầu từ `1`), `size = 6`. Response (unwrap `ApiResponse<T>.data`): `canCreateProject`, `projects[]` (`projectId`, `projectCode`, `projectName`, `isActive`, `isManager`, `memberCount`, `memberPreviews` tối đa 3 người), `pagination`. |
 | `API-13` | `GET /api/v1/projects/{projectId}` | Gọi khi người dùng bấm vào thẻ dự án hoặc liên kết `詳細を見る →` để mở `POP-02` (dùng chung cho cả `STAFF` và `MANAGER`). |
 
 ## 3. Thành phần giao diện & Luồng thao tác
@@ -33,6 +33,11 @@
     * **Chọn gợi ý** (click, hoặc `↑`/`↓` + `Enter`) -> ô nhập hiển thị tên dự án đã chọn, lưới chỉ còn **đúng 1 card** của dự án đó (dùng dữ liệu gợi ý, không gọi thêm API, phân trang = 1 trang). Muốn xem chi tiết -> bấm vào card / `詳細を見る →` để mở **`POP-02`**.
     * **`Enter` khi không chọn gợi ý nào, hoặc bấm kính lúp** -> đóng dropdown, lọc lưới card theo `keyword` đã trim và reset `page = 1`. Lưới **không** tự lọc trong lúc gõ.
     * `Esc` hoặc click ra ngoài -> đóng dropdown. Nút `×` hoặc xóa hết chữ -> bỏ lọc, lưới trở về toàn bộ danh sách.
+  * **Bộ lọc phạm vi `すべて / 管理中` (chỉ `MANAGER`, cùng hàng, bên phải ô tìm kiếm):**
+    * Nhãn **`表示`** (cùng kiểu với nhãn `プロジェクト名`) + nút chuyển 2 lựa chọn (segmented control, `role="radiogroup"` gắn `aria-labelledby` vào nhãn; lựa chọn đang bật nền xanh `#0055A0` chữ trắng): **`すべて`** (mặc định khi mở màn) = toàn bộ dự án; **`管理中`** = chỉ dự án currentUser là manager (`API-12` với `managedOnly=true`). `STAFF` không thấy bộ lọc này.
+    * Đổi lựa chọn -> bỏ card đang chọn từ gợi ý (nếu có), giữ nguyên `keyword` đang áp dụng, đặt lại `page = 1` và gọi lại `API-12`.
+    * Dropdown gợi ý của ô tìm kiếm cũng tuân theo bộ lọc đang chọn (`managedOnly` truyền kèm khi `管理中`).
+    * Kết hợp **AND** với ô tìm kiếm: kết quả = (tên chứa `keyword`) và (phạm vi đang chọn). Xóa từ khóa giữ nguyên phạm vi; đổi phạm vi giữ nguyên từ khóa.
 
 * **Khu vực chính (Cards):**
   * **Lưới hiển thị:** 3 cột x 2 hàng = **6 thẻ dự án / trang (`size = 6`)** trên desktop; co về 2 cột trên tablet (`<= 1024px`) và 1 cột trên mobile (`<= 640px`).
@@ -60,7 +65,7 @@
 * **Validation phía Client (đồng bộ BE):**
   * `keyword`: không bắt buộc; trim khoảng trắng đầu/cuối trước khi gửi (chuỗi rỗng = không lọc); tối đa 100 ký tự; tìm kiếm không phân biệt hoa/thường (`LIKE %keyword%`). BE escape ký tự `%` và `_` trong `keyword` để tìm đúng ký tự gốc.
   * Tham số phân trang: `page >= 1`, `size = 6`.
-  * BE lọc dự án chưa bị xóa mềm (`projects.deleted_at IS NULL`): `STAFF` chỉ nhận các dự án có `project_members` (`deleted_at IS NULL`) của chính mình; `MANAGER` nhận toàn bộ. Sắp xếp theo `projectCode` tăng dần.
+  * BE lọc dự án chưa bị xóa mềm (`projects.deleted_at IS NULL`): `STAFF` chỉ nhận các dự án có `project_members` (`deleted_at IS NULL`) của chính mình; `MANAGER` nhận toàn bộ, hoặc chỉ dự án mình là manager khi `managedOnly=true` (`is_manager = true AND deleted_at IS NULL`). Sắp xếp **dự án mới thêm đứng trước** (`sort=NEWEST`: `created_at DESC, project_id DESC`) — áp dụng cho cả lưới card và gợi ý tìm kiếm; dự án vừa tạo ở `POP-04` hiện đầu trang 1.
 * **Xử lý Error Code từ BE:**
   * `VALIDATION_ERROR` / `400`: tham số tìm kiếm hoặc phân trang không hợp lệ -> thông báo lỗi qua `useNotification`.
   * `UNAUTHORIZED` / `401`: phiên hết hạn -> `axiosClient` xóa state auth và điều hướng về `/login`.
@@ -69,5 +74,5 @@
 * **Trạng thái màn hình:**
   * **Default:** ô tìm kiếm + lưới tối đa 6 card kèm badge `稼働中` / `終了` + phân trang.
   * **Loading:** spinner khi đang gọi `API-12`.
-  * **Empty:** hiện **`該当するプロジェクトがありません`**; nếu đang có từ khóa thì kèm nút **`検索条件をクリア`**.
+  * **Empty:** hiện **`該当するプロジェクトがありません`**; nếu đang có từ khóa thì kèm nút **`検索条件をクリア`** (chỉ xóa từ khóa, giữ nguyên bộ lọc `すべて / 管理中`).
   * **Error:** hiện thông báo lỗi + nút **`再読み込み`**, giữ nguyên giá trị ô tìm kiếm.

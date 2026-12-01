@@ -4,7 +4,7 @@ import type { SelectableUser } from '@/types/project';
 
 /**
  * POP-03: ô chọn / tìm kiếm nhân viên (searchable dropdown) cho trường `社員`.
- * Lọc phía client theo userName / fullname. Label + `必須` do component cha hiển thị
+ * Lọc phía client theo userName / fullname. Label + dấu `*` bắt buộc do component cha hiển thị
  * (truyền `inputId` để `<label for>` trỏ đúng ô nhập).
  */
 interface Props {
