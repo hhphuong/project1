@@ -264,8 +264,8 @@ public class DailyLogServiceImpl implements DailyLogService {
         List<DailyLogDetail> detailEntities = request.getDetails().stream()
                 .map(d -> DailyLogDetail.builder()
                         .dailyId(savedLog.getDailyId())
-                        .projectId(d.getProjectId())
-                        .taskId(d.getTaskId())
+                        .project(projectRepository.getReferenceById(d.getProjectId()))
+                        .task(taskRepository.getReferenceById(d.getTaskId()))
                         .effortMinutes(d.getEffortMinutes())
                         .build())
                 .toList();
@@ -321,8 +321,8 @@ public class DailyLogServiceImpl implements DailyLogService {
         List<DailyLogDetail> newDetails = request.getDetails().stream()
                 .map(d -> DailyLogDetail.builder()
                         .dailyId(dailyId)
-                        .projectId(d.getProjectId())
-                        .taskId(d.getTaskId())
+                        .project(projectRepository.getReferenceById(d.getProjectId()))
+                        .task(taskRepository.getReferenceById(d.getTaskId()))
                         .effortMinutes(d.getEffortMinutes())
                         .build())
                 .toList();

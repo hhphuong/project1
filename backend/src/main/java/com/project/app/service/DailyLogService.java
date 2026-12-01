@@ -15,8 +15,7 @@ public interface DailyLogService {
             Integer page,
             Integer size);
 
-    DailyLogDetailResponse getDailyLogByWorkDate(String workDate, Long userId);
-
+    DailyLogDetailResponse getDailyLogDetail(String workDate, Long userId);
     DailyLogSaveResponse createDailyLog(CreateDailyLogRequest request);
 
     DailyLogSaveResponse updateDailyLog(Long dailyId, UpdateDailyLogRequest request);
