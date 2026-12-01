@@ -2,13 +2,16 @@ package com.project.app.service.impl;
 
 import com.project.app.common.exception.BusinessException;
 import com.project.app.common.exception.ErrorCode;
+import com.project.app.common.exception.ResourceNotFoundException;
 import com.project.app.common.response.PageMeta;
+import com.project.app.dto.response.ProjectDetailResponse;
 import com.project.app.dto.response.ProjectListResponse;
 import com.project.app.dto.response.ProjectMemberPreviewResponse;
 import com.project.app.dto.response.ProjectSummaryResponse;
 import com.project.app.entity.Project;
 import com.project.app.entity.ProjectMember;
 import com.project.app.entity.User;
+import com.project.app.mapper.ProjectMapper;
 import com.project.app.repository.ProjectMemberRepository;
 import com.project.app.repository.ProjectRepository;
 import com.project.app.repository.UserRepository;
@@ -32,9 +35,10 @@ import java.util.stream.Collectors;
 public class ProjectServiceImpl implements ProjectService {
 
     private final CurrentUserProvider currentUserProvider;
-    private final ProjectMemberRepository projectMemberRepository;
     private final ProjectRepository projectRepository;
+    private final ProjectMemberRepository projectMemberRepository;
     private final UserRepository userRepository;
+    private final ProjectMapper projectMapper;
 
     @Override
     public ProjectListResponse getMyProjects(Boolean isActive, Integer page, Integer size) {
@@ -97,8 +101,8 @@ public class ProjectServiceImpl implements ProjectService {
         Map<Long, User> userById = memberUserIds.isEmpty()
                 ? Map.of()
                 : userRepository.findAllById(memberUserIds).stream()
-                        .filter(u -> !u.isDeleted())
-                        .collect(Collectors.toMap(User::getUserId, u -> u));
+                .filter(u -> !u.isDeleted())
+                .collect(Collectors.toMap(User::getUserId, u -> u));
 
         List<ProjectSummaryResponse> items = new ArrayList<>(pagedProjects.size());
         for (Project project : pagedProjects) {
@@ -134,5 +138,26 @@ public class ProjectServiceImpl implements ProjectService {
                         .totalPages(totalPages)
                         .build())
                 .build();
+    }
+
+    @Override
+    public ProjectDetailResponse getProjectDetail(Long projectId) {
+        CurrentUser currentUser = currentUserProvider.getCurrentUser();
+
+        Project project = projectRepository.findByProjectIdAndDeletedAtIsNull(projectId)
+                .orElseThrow(() -> new ResourceNotFoundException("Project", "projectId", projectId));
+
+        // STAFF chỉ được xem dự án mình đang tham gia; MANAGER xem được mọi dự án.
+        if (!currentUser.isManager()
+                && !projectMemberRepository.existsByIdProjectIdAndIdUserIdAndDeletedAtIsNull(
+                projectId, currentUser.userId())) {
+            throw new BusinessException(
+                    HttpStatus.FORBIDDEN,
+                    ErrorCode.FORBIDDEN_ACCESS,
+                    "You do not have permission to view this project");
+        }
+
+        List<ProjectMember> members = projectMemberRepository.findActiveMembersWithUser(projectId);
+        return projectMapper.toDetailResponse(project, members, currentUser.isManager());
     }
 }

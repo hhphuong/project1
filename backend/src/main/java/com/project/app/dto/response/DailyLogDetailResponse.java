@@ -1,5 +1,7 @@
 package com.project.app.dto.response;
 
+import com.fasterxml.jackson.annotation.JsonGetter;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -13,8 +15,15 @@ import java.util.List;
 @AllArgsConstructor
 public class DailyLogDetailResponse {
 
+    private Long userId;
+    private String userName;
+    private String fullname;
     private String workDate;
+    private String dayOfWeek;
+
+    @JsonProperty("isLocked")
     private boolean isLocked;
+
     private boolean exists;
     private Long dailyId;
     private String checkInTime;
@@ -24,4 +33,9 @@ public class DailyLogDetailResponse {
     private Integer overtimeMinutes;
     private Integer actualMinutes;
     private List<DailyLogDetailItemResponse> details;
+
+    @JsonGetter("isLocked")
+    public boolean isLocked() {
+        return isLocked;
+    }
 }

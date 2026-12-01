@@ -10,6 +10,10 @@ import lombok.Setter;
 
 import java.io.Serializable;
 
+/**
+ * Khóa chính phức hợp của bảng project_members: (project_id, user_id).
+ */
+
 @Getter
 @Setter
 @NoArgsConstructor

@@ -14,6 +14,7 @@ export const useAuthStore = defineStore('auth', () => {
   const token = ref<string | null>(localStorage.getItem(TOKEN_STORAGE_KEY));
   // Nguồn chính là memory; khi F5 router guard gọi lại API-03 (/auth/me) để lấy thông tin mới nhất.
   const user = ref<UserInfo | null>(null);
+  const isLoggingOut = ref<boolean>(false);
 
   const isAuthenticated = computed<boolean>(() => !!token.value && !!user.value);
   const role = computed<Role | null>(() => user.value?.role ?? null);
@@ -44,13 +45,38 @@ export const useAuthStore = defineStore('auth', () => {
     localStorage.removeItem(CURRENT_USER_STORAGE_KEY);
   }
 
+  /**
+   * API-02: đăng xuất. Luôn dọn state local (kể cả khi API trả 401 / lỗi mạng / 5xx);
+   * lỗi được ném lại để component quyết định có hiển thị thông báo hay không.
+   */
+  async function logout(): Promise<void> {
+    if (isLoggingOut.value) {
+      return;
+    }
+    // Không còn token -> không cần gọi API, chỉ dọn state.
+    if (!token.value) {
+      clearSession();
+      return;
+    }
+
+    isLoggingOut.value = true;
+    try {
+      await authApi.logout();
+    } finally {
+      clearSession();
+      isLoggingOut.value = false;
+    }
+  }
+
   return {
     token,
     user,
     isAuthenticated,
     role,
+    isLoggingOut,
     login,
     fetchMe,
+    logout,
     clearSession,
   };
 });

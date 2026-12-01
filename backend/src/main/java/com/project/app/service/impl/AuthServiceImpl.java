@@ -60,6 +60,12 @@ public class AuthServiceImpl implements AuthService {
         return authMapper.toUserInfo(user, role);
     }
 
+    @Override
+    public void logout(Long userId) {
+        // Stateless JWT: không có phiên phía server để hủy, chỉ ghi log phục vụ audit.
+        log.info("User id={} logged out", userId);
+    }
+
     private BusinessException invalidCredentials() {
         return new BusinessException(HttpStatus.UNAUTHORIZED, ErrorCode.INVALID_CREDENTIALS,
                 INVALID_CREDENTIALS_MESSAGE);

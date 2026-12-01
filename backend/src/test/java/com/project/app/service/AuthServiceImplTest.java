@@ -29,6 +29,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -165,6 +166,13 @@ class AuthServiceImplTest {
                     assertThat(be.getStatus()).isEqualTo(HttpStatus.UNAUTHORIZED);
                     assertThat(be.getErrorCode()).isEqualTo(ErrorCode.UNAUTHORIZED);
                 });
+    }
+
+    @Test
+    void logout_shouldNotTouchRepositoryOrTokenProvider() {
+        authService.logout(1L);
+
+        verifyNoInteractions(userRepository, jwtTokenProvider);
     }
 
     private void assertInvalidCredentials(BusinessException ex) {

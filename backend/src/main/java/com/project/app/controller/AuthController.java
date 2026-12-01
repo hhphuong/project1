@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/auth")
 @RequiredArgsConstructor
-@Tag(name = "Auth", description = "SCR-01 Đăng nhập & phiên làm việc (API-01, API-03)")
+@Tag(name = "Auth", description = "SCR-01 Đăng nhập, đăng xuất & phiên làm việc (API-01, API-02, API-03)")
 public class AuthController {
 
     private final AuthService authService;
@@ -30,6 +30,13 @@ public class AuthController {
     @Operation(summary = "API-01 Đăng nhập bằng userName/password")
     public ResponseEntity<ApiResponse<LoginResponse>> login(@Valid @RequestBody LoginRequest request) {
         return ResponseEntity.ok(ApiResponse.ok("Login successful", authService.login(request)));
+    }
+
+    @PostMapping("/logout")
+    @Operation(summary = "API-02 Đăng xuất (JWT stateless, Client tự xóa token)")
+    public ResponseEntity<ApiResponse<Void>> logout(@AuthenticationPrincipal UserPrincipal principal) {
+        authService.logout(principal.getUserId());
+        return ResponseEntity.ok(ApiResponse.ok("Logged out successfully", null));
     }
 
     @GetMapping("/me")

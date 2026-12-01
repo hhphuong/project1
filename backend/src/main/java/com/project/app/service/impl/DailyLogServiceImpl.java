@@ -7,7 +7,6 @@ import com.project.app.common.response.PageMeta;
 import com.project.app.dto.request.CreateDailyLogRequest;
 import com.project.app.dto.request.DailyLogDetailRequest;
 import com.project.app.dto.request.UpdateDailyLogRequest;
-import com.project.app.dto.response.DailyLogDetailItemResponse;
 import com.project.app.dto.response.DailyLogDetailResponse;
 import com.project.app.dto.response.DailyLogItemResponse;
 import com.project.app.dto.response.DailyLogListResponse;
@@ -17,8 +16,8 @@ import com.project.app.entity.DailyLog;
 import com.project.app.entity.DailyLogDetail;
 import com.project.app.entity.Holiday;
 import com.project.app.entity.Project;
-import com.project.app.entity.ProjectMember;
 import com.project.app.entity.Task;
+import com.project.app.entity.User;
 import com.project.app.mapper.DailyLogMapper;
 import com.project.app.repository.DailyLogDetailRepository;
 import com.project.app.repository.DailyLogRepository;
@@ -35,7 +34,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -167,8 +165,8 @@ public class DailyLogServiceImpl implements DailyLogService {
         List<DailyLogItemResponse> pagedDays = fromIndex >= totalElements
                 ? List.of()
                 : new ArrayList<>(allItems.subList(
-                        fromIndex,
-                        Math.min(fromIndex + resolvedSize, totalElements)));
+                fromIndex,
+                Math.min(fromIndex + resolvedSize, totalElements)));
 
         PageMeta pagination = PageMeta.builder()
                 .page(resolvedPage)
@@ -188,8 +186,9 @@ public class DailyLogServiceImpl implements DailyLogService {
     }
 
     @Override
-    public DailyLogDetailResponse getDailyLogByWorkDate(String workDateStr, Long userId) {
-        LocalDate workDate = parseWorkDate(workDateStr);
+    public DailyLogDetailResponse getDailyLogDetail(String workDate, Long userId) {
+        LocalDate parsedWorkDate = parseWorkDate(workDate);
+
         CurrentUser currentUser = currentUserProvider.getCurrentUser();
         Long targetUserId = (userId != null) ? userId : currentUser.userId();
 
@@ -200,22 +199,36 @@ public class DailyLogServiceImpl implements DailyLogService {
                     "You do not have permission to view another employee's attendance");
         }
 
-        if (currentUser.isManager() && userId != null) {
-            userRepository.findByUserIdAndDeletedAtIsNull(targetUserId)
+        String targetUserName;
+        String targetFullname;
+        if (targetUserId.equals(currentUser.userId())) {
+            targetUserName = currentUser.userName();
+            targetFullname = currentUser.fullname();
+        } else {
+            User targetUser = userRepository.findByUserIdAndDeletedAtIsNull(targetUserId)
                     .orElseThrow(() -> new ResourceNotFoundException("User", "userId", targetUserId));
+            targetUserName = targetUser.getUserName();
+            targetFullname = targetUser.getFullname();
         }
 
-        boolean isLocked = isMonthLocked(workDate);
+        boolean isLocked = isMonthLocked(parsedWorkDate);
 
-        return dailyLogRepository.findByUserIdAndWorkDateAndDeletedAtIsNull(targetUserId, workDate)
-                .map(log -> toDetailResponse(log, isLocked))
-                .orElseGet(() -> DailyLogDetailResponse.builder()
-                        .workDate(workDate.toString())
-                        .isLocked(isLocked)
-                        .exists(false)
-                        .dailyId(null)
-                        .details(List.of())
-                        .build());
+        DailyLog dailyLog = dailyLogRepository
+                .findByUserIdAndWorkDateAndDeletedAtIsNull(targetUserId, parsedWorkDate)
+                .orElse(null);
+
+        List<DailyLogDetail> details = dailyLog != null
+                ? dailyLogDetailRepository.findActiveDetailsWithProjectAndTask(dailyLog.getDailyId())
+                : List.of();
+
+        return dailyLogMapper.toDetailResponse(
+                targetUserId,
+                targetUserName,
+                targetFullname,
+                parsedWorkDate,
+                isLocked,
+                dailyLog,
+                details);
     }
 
     @Override
@@ -322,64 +335,6 @@ public class DailyLogServiceImpl implements DailyLogService {
                 .overtimeMinutes(shift.overtimeMinutes())
                 .actualMinutes(shift.actualMinutes())
                 .message("Cập nhật chấm công thành công")
-                .build();
-    }
-
-    private DailyLogDetailResponse toDetailResponse(DailyLog log, boolean isLocked) {
-        int safeBreak = log.getBreakMinutes() != null ? log.getBreakMinutes() : 0;
-        int shiftMinutes = (int) Duration.between(log.getCheckInTime(), log.getCheckOutTime()).toMinutes();
-        int actualMinutes = Math.max(0, shiftMinutes - safeBreak);
-        int regularMinutes = Math.min(actualMinutes, REGULAR_DAILY_LIMIT_MINUTES);
-        int overtimeMinutes = Math.max(actualMinutes - REGULAR_DAILY_LIMIT_MINUTES, 0);
-
-        List<DailyLogDetail> detailEntities = dailyLogDetailRepository
-                .findByDailyIdAndDeletedAtIsNullOrderByLogDetailIdAsc(log.getDailyId());
-
-        Set<Long> projectIds = detailEntities.stream()
-                .map(DailyLogDetail::getProjectId)
-                .collect(Collectors.toSet());
-        Set<Long> taskIds = detailEntities.stream()
-                .map(DailyLogDetail::getTaskId)
-                .collect(Collectors.toSet());
-
-        Map<Long, Project> projectMap = projectIds.isEmpty()
-                ? Map.of()
-                : projectRepository.findByProjectIdInAndDeletedAtIsNull(projectIds).stream()
-                        .collect(Collectors.toMap(Project::getProjectId, p -> p));
-        Map<Long, Task> taskMap = taskIds.isEmpty()
-                ? Map.of()
-                : taskRepository.findByTaskIdInAndDeletedAtIsNull(taskIds).stream()
-                        .collect(Collectors.toMap(Task::getTaskId, t -> t));
-
-        List<DailyLogDetailItemResponse> detailResponses = detailEntities.stream()
-                .map(detail -> {
-                    Project project = projectMap.get(detail.getProjectId());
-                    Task task = taskMap.get(detail.getTaskId());
-                    return DailyLogDetailItemResponse.builder()
-                            .logDetailId(detail.getLogDetailId())
-                            .projectId(detail.getProjectId())
-                            .projectCode(project != null ? project.getProjectCode() : null)
-                            .projectName(project != null ? project.getProjectName() : null)
-                            .taskId(detail.getTaskId())
-                            .taskCode(task != null ? task.getTaskCode() : null)
-                            .taskName(task != null ? task.getTaskName() : null)
-                            .effortMinutes(detail.getEffortMinutes())
-                            .build();
-                })
-                .toList();
-
-        return DailyLogDetailResponse.builder()
-                .workDate(log.getWorkDate().toString())
-                .isLocked(isLocked)
-                .exists(true)
-                .dailyId(log.getDailyId())
-                .checkInTime(log.getCheckInTime().format(TIME_FORMATTER))
-                .checkOutTime(log.getCheckOutTime().format(TIME_FORMATTER))
-                .breakMinutes(safeBreak)
-                .regularMinutes(regularMinutes)
-                .overtimeMinutes(overtimeMinutes)
-                .actualMinutes(actualMinutes)
-                .details(detailResponses)
                 .build();
     }
 
@@ -516,7 +471,7 @@ public class DailyLogServiceImpl implements DailyLogService {
             }
         }
 
-        // BR-12: Validate tasks belong to currentUser's department or common (departmentId IS NULL)
+        // Validate tasks belong to currentUser's department or common (departmentId IS NULL)
         Map<Long, Task> tasksById = taskRepository.findByTaskIdInAndDeletedAtIsNull(requestedTaskIds)
                 .stream()
                 .collect(Collectors.toMap(Task::getTaskId, t -> t));
@@ -549,20 +504,27 @@ public class DailyLogServiceImpl implements DailyLogService {
         return LocalTime.parse(value.trim(), TIME_FORMATTER);
     }
 
-    private LocalDate parseWorkDate(String workDateStr) {
-        if (workDateStr == null || !DATE_PATTERN.matcher(workDateStr.trim()).matches()) {
+    private LocalDate parseWorkDate(String workDate) {
+        if (workDate == null || workDate.isBlank()) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST,
+                    ErrorCode.VALIDATION_ERROR,
+                    "Invalid workDate format. Expected YYYY-MM-DD");
+        }
+        String trimmed = workDate.trim();
+        if (!DATE_PATTERN.matcher(trimmed).matches()) {
             throw new BusinessException(
                     HttpStatus.BAD_REQUEST,
                     ErrorCode.VALIDATION_ERROR,
                     "Invalid workDate format. Expected YYYY-MM-DD");
         }
         try {
-            return LocalDate.parse(workDateStr.trim());
+            return LocalDate.parse(trimmed);
         } catch (DateTimeParseException ex) {
             throw new BusinessException(
                     HttpStatus.BAD_REQUEST,
                     ErrorCode.VALIDATION_ERROR,
-                    "Invalid workDate value");
+                    "Invalid workDate format. Expected YYYY-MM-DD");
         }
     }
 

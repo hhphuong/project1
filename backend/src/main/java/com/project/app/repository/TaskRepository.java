@@ -8,6 +8,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface TaskRepository extends JpaRepository<Task, Long> {
@@ -21,4 +22,6 @@ public interface TaskRepository extends JpaRepository<Task, Long> {
     List<Task> findActiveByDepartmentOrCommon(@Param("departmentId") Integer departmentId);
 
     List<Task> findByTaskIdInAndDeletedAtIsNull(Collection<Long> taskIds);
+
+    Optional<Task> findByTaskIdAndDeletedAtIsNull(Long taskId);
 }

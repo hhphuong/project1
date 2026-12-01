@@ -10,4 +10,13 @@ import java.util.List;
 public interface DailyLogDetailRepository extends JpaRepository<DailyLogDetail, Long> {
 
     List<DailyLogDetail> findByDailyIdAndDeletedAtIsNullOrderByLogDetailIdAsc(Long dailyId);
+    @Query("""
+            SELECT d FROM DailyLogDetail d
+            JOIN FETCH d.project
+            JOIN FETCH d.task
+            WHERE d.dailyId = :dailyId
+              AND d.deletedAt IS NULL
+            ORDER BY d.logDetailId ASC
+            """)
+    List<DailyLogDetail> findActiveDetailsWithProjectAndTask(@Param("dailyId") Long dailyId);
 }

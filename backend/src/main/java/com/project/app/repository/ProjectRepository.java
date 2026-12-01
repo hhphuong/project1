@@ -6,6 +6,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface ProjectRepository extends JpaRepository<Project, Long> {
@@ -15,4 +16,8 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
     List<Project> findByProjectIdInAndIsActiveTrueAndDeletedAtIsNullOrderByProjectCodeAsc(Collection<Long> projectIds);
 
     List<Project> findByProjectIdInAndDeletedAtIsNullOrderByProjectCodeAsc(Collection<Long> projectIds);
+
+    Optional<Project> findByProjectIdAndDeletedAtIsNull(Long projectId);
+
+    List<Project> findByIsActiveTrueAndDeletedAtIsNullOrderByProjectCodeAsc();
 }
