@@ -12,7 +12,7 @@
 
 | Mã API | Method & Endpoint | Mục đích gọi trên màn này |
 | :--- | :--- | :--- |
-| `API-12` | `GET /api/v1/projects` | Tải danh sách dự án có phân trang và tìm kiếm. Query: `keyword` (tùy chọn, tìm theo `projectName`), `isActive` (tùy chọn — **FE không truyền** để lấy cả dự án đang hoạt động và đã kết thúc), `page` (bắt đầu từ `1`), `size = 6`. Response (unwrap `ApiResponse<T>.data`): `canCreateProject`, `projects[]` (`projectId`, `projectCode`, `projectName`, `isActive`, `isManager`, `memberCount`, `memberPreviews` tối đa 3 người), `pagination`. |
+| `API-12` | `GET /api/v1/projects` | Tải danh sách dự án có phân trang và tìm kiếm. Query: `keyword` (tùy chọn, tìm theo `projectName`), `isActive` (tùy chọn — **FE không truyền** để lấy cả dự án đang hoạt động và đã kết thúc), `memberOnly` (**SCR-04 không truyền** — `MANAGER` xem toàn bộ dự án; param này dành cho dropdown chấm công `BR-16`), `page` (bắt đầu từ `1`), `size = 6`. Response (unwrap `ApiResponse<T>.data`): `canCreateProject`, `projects[]` (`projectId`, `projectCode`, `projectName`, `isActive`, `isManager`, `memberCount`, `memberPreviews` tối đa 3 người), `pagination`. |
 | `API-13` | `GET /api/v1/projects/{projectId}` | Gọi khi người dùng bấm vào thẻ dự án hoặc liên kết `詳細を見る →` để mở `POP-02` (dùng chung cho cả `STAFF` và `MANAGER`). |
 
 ## 3. Thành phần giao diện & Luồng thao tác
@@ -43,7 +43,7 @@
       * `isActive = false`: badge xám nhạt **`終了`** (`.badge .badge-muted`).
     * **Phần thân:** Tên dự án (`projectName`, VD: **`プロジェクトA`**) và pill mã dự án **`プロジェクトコード：{projectCode}`**.
     * **Footer (nền xám nhạt):**
-      * Bên trái: icon nhóm + **`メンバー：{memberCount}名`**, kèm tối đa 3 avatar tròn = **ký tự đầu của `fullname`** (VD: `佐`, `鈴`, `高`); nếu `memberCount > 3` thì hiện thêm badge **`+{memberCount - 3}`**.
+      * Bên trái: icon nhóm + **`メンバー：{memberCount}名`**, chỉ hiển thị số lượng thành viên, **không** hiển thị avatar hay badge `+N` (FE không dùng `memberPreviews`).
       * Bên phải: liên kết **`詳細を見る →`**.
   * **Thanh phân trang (`BasePagination`):** Nút `<`, các số trang (trang hiện tại highlight xanh đậm), nút `>`.
 

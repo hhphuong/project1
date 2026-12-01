@@ -86,6 +86,27 @@ export const useProjectStore = defineStore('project', () => {
     selectedProject.value = project;
   }
 
+  /**
+   * Làm mới card của dự án đang được chọn từ gợi ý (VD: sau khi POP-03 thêm thành viên).
+   * `selectedProject` là bản lưu lúc gõ tìm kiếm nên phải lấy lại từ API-12 (tìm theo tên, khớp projectId).
+   */
+  async function refreshSelectedProject(): Promise<void> {
+    const current = selectedProject.value;
+    if (!current) {
+      return;
+    }
+    const result = await projectApi.getProjects({
+      keyword: current.projectName.trim().slice(0, PROJECT_KEYWORD_MAX_LENGTH),
+      page: 1,
+      size: 100,
+    });
+    const fresh = result.projects.find((project) => project.projectId === current.projectId);
+    // Chỉ cập nhật nếu người dùng vẫn đang chọn đúng dự án này.
+    if (fresh && selectedProject.value?.projectId === current.projectId) {
+      selectedProject.value = fresh;
+    }
+  }
+
   async function changePage(newPage: number): Promise<void> {
     if (selectedProject.value) {
       return;
@@ -130,6 +151,7 @@ export const useProjectStore = defineStore('project', () => {
     fetchProjects,
     search,
     selectProject,
+    refreshSelectedProject,
     changePage,
     clearSearch,
     initialize,
