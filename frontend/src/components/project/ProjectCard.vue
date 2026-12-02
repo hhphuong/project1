@@ -84,7 +84,19 @@ function handleOpen(): void {
 </template>
 
 <style scoped>
+/*
+ * Kích thước co giãn theo độ rộng màn hình (clamp): giữ nguyên như design ở laptop 1280–1366px,
+ * to dần trên màn lớn (tối đa khoảng 2560px) để lưới 3 x 2 không bị trống. Số card / trang không đổi.
+ */
 .project-card {
+  --card-pad-x: clamp(20px, 1.25vw, 28px);
+  --card-pad-y: clamp(20px, 1.25vw, 28px);
+  --card-footer-pad-y: clamp(12px, 0.6vw + 4px, 16px);
+  --card-name-size: clamp(16px, 0.75vw + 6px, 20px);
+  --card-text-size: clamp(12px, 0.35vw + 7.5px, 14px);
+  --card-icon-size: clamp(36px, 0.6vw + 28px, 44px);
+  --card-body-min-height: clamp(148px, 7vw + 60px, 210px);
+
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -95,7 +107,9 @@ function handleOpen(): void {
   box-shadow: 0 2px 6px rgba(18, 40, 75, 0.1);
   overflow: hidden;
   cursor: pointer;
-  transition: box-shadow 0.15s ease, transform 0.15s ease;
+  transition:
+    box-shadow 0.15s ease,
+    transform 0.15s ease;
 }
 
 .project-card:hover {
@@ -113,7 +127,8 @@ function handleOpen(): void {
   align-items: flex-start;
   gap: 10px;
   flex: 1;
-  padding: 20px;
+  min-height: var(--card-body-min-height);
+  padding: var(--card-pad-y) var(--card-pad-x);
 }
 
 .project-card__top {
@@ -127,8 +142,8 @@ function handleOpen(): void {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: var(--card-icon-size);
+  height: var(--card-icon-size);
   border-radius: 8px;
   background-color: #ebf3fa;
   color: var(--color-deep-ocean);
@@ -137,7 +152,7 @@ function handleOpen(): void {
 .project-card__name {
   margin: 4px 0 0;
   max-width: 100%;
-  font-size: 16px;
+  font-size: var(--card-name-size);
   font-weight: 700;
   color: var(--color-deep-ocean);
   overflow: hidden;
@@ -154,7 +169,7 @@ function handleOpen(): void {
   border-radius: 6px;
   background-color: var(--color-ams-surface);
   color: var(--color-ams-text);
-  font-size: 12px;
+  font-size: var(--card-text-size);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   overflow: hidden;
@@ -170,7 +185,7 @@ function handleOpen(): void {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 12px 20px;
+  padding: var(--card-footer-pad-y) var(--card-pad-x);
   border-top: 1px solid var(--color-ams-border);
   background-color: var(--color-ams-surface);
 }
@@ -181,7 +196,7 @@ function handleOpen(): void {
   gap: 6px;
   min-width: 0;
   color: var(--color-ams-text);
-  font-size: 12px;
+  font-size: var(--card-text-size);
 }
 
 .project-card__member-count {
@@ -195,7 +210,7 @@ function handleOpen(): void {
   background: transparent;
   color: var(--color-brand-primary);
   font-family: inherit;
-  font-size: 12px;
+  font-size: var(--card-text-size);
   font-weight: 700;
   cursor: pointer;
 }

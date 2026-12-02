@@ -362,10 +362,14 @@ onMounted(() => {
 </template>
 
 <style scoped>
+/* Màn rất rộng: giới hạn chiều rộng nội dung và căn giữa để card không bị kéo quá dài. */
 .project-page {
   display: flex;
   flex-direction: column;
+  width: 100%;
+  max-width: 1600px;
   min-height: 100%;
+  margin: 0 auto;
 }
 
 /* Header */
@@ -472,11 +476,11 @@ onMounted(() => {
   background-color: var(--color-brand-primary-hover);
 }
 
-/* Grid 3 x 2 */
+/* Grid 3 x 2 (6 card / trang); khoảng cách nới rộng dần trên màn lớn. */
 .project-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 24px;
+  gap: clamp(24px, 1.5vw, 32px);
   transition: opacity 0.15s ease;
 }
 
