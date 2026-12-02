@@ -58,7 +58,7 @@ export const attendanceApi = {
 
   async getActiveProjects(size = 100): Promise<ProjectListResponse> {
     const { data } = await axiosClient.get<ApiResponse<ProjectListResponse>>('/projects', {
-      params: { isActive: true, page: 1, size },
+      params: { memberOnly: true, isActive: true, page: 1, size },
     });
     return data.data;
   },

@@ -1,7 +1,10 @@
 package com.project.app.mapper;
 
+import com.project.app.dto.response.DailyLogDetailItemResponse;
+import com.project.app.dto.response.DailyLogDetailResponse;
 import com.project.app.dto.response.DailyLogItemResponse;
 import com.project.app.entity.DailyLog;
+import com.project.app.entity.DailyLogDetail;
 import com.project.app.entity.Holiday;
 import org.springframework.stereotype.Component;
 
@@ -9,6 +12,7 @@ import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 
 @Component
 public class DailyLogMapper {
@@ -82,6 +86,66 @@ public class DailyLogMapper {
         }
         String type = holiday.getHolidayType();
         return (type == null || type.isBlank()) ? "NATIONAL" : type.trim().toUpperCase();
+    }
+
+    public DailyLogDetailResponse toDetailResponse(
+            Long userId,
+            String userName,
+            String fullname,
+            LocalDate workDate,
+            boolean isLocked,
+            DailyLog dailyLog,
+            List<DailyLogDetail> details) {
+        if (dailyLog == null) {
+            return DailyLogDetailResponse.builder()
+                    .userId(userId)
+                    .userName(userName)
+                    .fullname(fullname)
+                    .workDate(workDate.format(DATE_FORMATTER))
+                    .dayOfWeek(toDayOfWeekCode(workDate.getDayOfWeek()))
+                    .isLocked(isLocked)
+                    .exists(false)
+                    .dailyId(null)
+                    .details(List.of())
+                    .build();
+        }
+
+        int safeBreak = dailyLog.getBreakMinutes() != null ? dailyLog.getBreakMinutes() : 0;
+        int shiftMinutes = (int) Duration.between(dailyLog.getCheckInTime(), dailyLog.getCheckOutTime()).toMinutes();
+        int actualMinutes = Math.max(0, shiftMinutes - safeBreak);
+        int regularMinutes = Math.min(actualMinutes, REGULAR_DAILY_LIMIT_MINUTES);
+        int overtimeMinutes = Math.max(actualMinutes - REGULAR_DAILY_LIMIT_MINUTES, 0);
+
+        List<DailyLogDetailItemResponse> detailItems = details.stream()
+                .map(d -> DailyLogDetailItemResponse.builder()
+                        .logDetailId(d.getLogDetailId())
+                        .projectId(d.getProject() != null ? d.getProject().getProjectId() : null)
+                        .projectCode(d.getProject() != null ? d.getProject().getProjectCode() : null)
+                        .projectName(d.getProject() != null ? d.getProject().getProjectName() : null)
+                        .taskId(d.getTask() != null ? d.getTask().getTaskId() : null)
+                        .taskCode(d.getTask() != null ? d.getTask().getTaskCode() : null)
+                        .taskName(d.getTask() != null ? d.getTask().getTaskName() : null)
+                        .effortMinutes(d.getEffortMinutes())
+                        .build())
+                .toList();
+
+        return DailyLogDetailResponse.builder()
+                .userId(userId)
+                .userName(userName)
+                .fullname(fullname)
+                .workDate(workDate.format(DATE_FORMATTER))
+                .dayOfWeek(toDayOfWeekCode(workDate.getDayOfWeek()))
+                .isLocked(isLocked)
+                .exists(true)
+                .dailyId(dailyLog.getDailyId())
+                .checkInTime(dailyLog.getCheckInTime().format(TIME_FORMATTER))
+                .checkOutTime(dailyLog.getCheckOutTime().format(TIME_FORMATTER))
+                .breakMinutes(safeBreak)
+                .regularMinutes(regularMinutes)
+                .overtimeMinutes(overtimeMinutes)
+                .actualMinutes(actualMinutes)
+                .details(detailItems)
+                .build();
     }
 
     public String toDayOfWeekCode(DayOfWeek dayOfWeek) {
