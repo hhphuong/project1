@@ -26,6 +26,13 @@ public class ProjectDetailResponse {
     private boolean isActive;
 
     private boolean canAddMember;
+
+    /** MANAGER và là manager active của dự án -> được sửa (API-18) / chuyển trạng thái (API-19). */
+    private boolean canManageProject;
+
+    /** canManageProject && dự án đang hoạt động && chưa có giờ công -> được đổi projectCode (API-18). */
+    private boolean canEditProjectCode;
+
     private List<ProjectMemberResponse> members;
 
     @JsonGetter("isActive")

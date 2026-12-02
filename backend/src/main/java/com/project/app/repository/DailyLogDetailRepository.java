@@ -21,4 +21,10 @@ public interface DailyLogDetailRepository extends JpaRepository<DailyLogDetail, 
             ORDER BY d.logDetailId ASC
             """)
     List<DailyLogDetail> findActiveDetailsWithProjectAndTask(@Param("dailyId") Long dailyId);
+
+    /**
+     * API-13 / API-18 (quản lý dự án): dự án đã có giờ công chưa.
+     * Đã có -> không cho đổi projectCode (báo cáo Man-hours / CSV hiển thị mã hiện tại).
+     */
+    boolean existsByProject_ProjectIdAndDeletedAtIsNull(Long projectId);
 }

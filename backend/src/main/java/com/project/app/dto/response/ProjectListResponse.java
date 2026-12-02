@@ -8,13 +8,18 @@ import lombok.NoArgsConstructor;
 
 import java.util.List;
 
+/**
+ * API-12: danh sách dự án có phân trang (SCR-04).
+ */
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
 public class ProjectListResponse {
 
+    /** true khi currentUser là MANAGER -> hiện nút `+ 新規プロジェクト`. */
     private boolean canCreateProject;
+
     private List<ProjectSummaryResponse> projects;
     private PageMeta pagination;
 }
