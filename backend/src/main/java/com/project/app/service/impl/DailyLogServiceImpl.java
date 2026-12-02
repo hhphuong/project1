@@ -119,12 +119,12 @@ public class DailyLogServiceImpl implements DailyLogService {
                 .findByUserIdAndWorkDateBetweenAndDeletedAtIsNullOrderByWorkDateAsc(
                         targetUserId, firstDay, lastDay);
 
-        Map<LocalDate, String> holidayMap = holidayRepository
+        Map<LocalDate, Holiday> holidayMap = holidayRepository
                 .findByHolidayDateBetweenAndDeletedAtIsNull(firstDay, lastDay)
                 .stream()
                 .collect(Collectors.toMap(
                         Holiday::getHolidayDate,
-                        Holiday::getHolidayName,
+                        h -> h,
                         (existing, replacement) -> existing));
 
         LocalDateTime lockDeadline = yearMonth.plusMonths(1).atDay(1).atTime(23, 59, 59);
@@ -138,8 +138,8 @@ public class DailyLogServiceImpl implements DailyLogService {
         int totalActualMinutes = 0;
 
         for (DailyLog log : logs) {
-            String holidayName = holidayMap.get(log.getWorkDate());
-            DailyLogItemResponse item = dailyLogMapper.toRecordedItem(log, holidayName, canEdit);
+            Holiday holiday = holidayMap.get(log.getWorkDate());
+            DailyLogItemResponse item = dailyLogMapper.toRecordedItem(log, holiday, canEdit);
             recordedItems.add(item);
             recordedByDate.put(log.getWorkDate(), item);
 
@@ -530,7 +530,7 @@ public class DailyLogServiceImpl implements DailyLogService {
 
     private List<DailyLogItemResponse> buildFullMonthItems(
             YearMonth yearMonth,
-            Map<LocalDate, String> holidayMap,
+            Map<LocalDate, Holiday> holidayMap,
             Map<LocalDate, DailyLogItemResponse> recordedByDate,
             boolean canEdit) {
         int daysInMonth = yearMonth.lengthOfMonth();

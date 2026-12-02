@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { attendanceApi } from '@/api/attendanceApi';
-import type { DailyLogItem } from '@/types/attendance';
+import type { DailyLogItem, HolidayType } from '@/types/attendance';
 import {
   formatDateSlashJp,
   getTodayDateString,
@@ -24,8 +24,10 @@ interface CalendarCell {
   day: number;
   inCurrentMonth: boolean;
   isSelected: boolean;
-  isWeekendOrHoliday: boolean;
+  isSaturday: boolean;
+  isSunday: boolean;
   holidayName: string | null;
+  holidayType: HolidayType | null;
   isRegistered: boolean;
   isDisabled: boolean;
   disabledReason: string;
@@ -34,6 +36,7 @@ interface CalendarCell {
 const rootRef = ref<HTMLElement | null>(null);
 const isOpen = ref(false);
 const loadingMonth = ref(false);
+const hoveredCell = ref<CalendarCell | null>(null);
 
 const initialDate = props.modelValue ? new Date(`${props.modelValue}T00:00:00`) : new Date();
 const viewYear = ref(initialDate.getFullYear());
@@ -91,29 +94,23 @@ const cells = computed<CalendarCell[]>(() => {
 
   const list: CalendarCell[] = [];
 
-  // Leading days from previous month
   for (let i = startWeekday - 1; i >= 0; i--) {
     const d = prevMonthDays - i;
     const dt = new Date(year, month - 2, d);
-    const iso = toLocalDateString(dt);
-    list.push(buildCell(iso, d, false));
+    list.push(buildCell(toLocalDateString(dt), d, false));
   }
 
-  // Current month days
   for (let d = 1; d <= daysInMonth; d++) {
     const dt = new Date(year, month - 1, d);
-    const iso = toLocalDateString(dt);
-    list.push(buildCell(iso, d, true));
+    list.push(buildCell(toLocalDateString(dt), d, true));
   }
 
-  // Trailing days to complete 6 rows (42 cells) or 5 rows (35 cells)
   const remainder = list.length % 7;
   if (remainder > 0) {
     const trailing = 7 - remainder;
     for (let d = 1; d <= trailing; d++) {
       const dt = new Date(year, month, d);
-      const iso = toLocalDateString(dt);
-      list.push(buildCell(iso, d, false));
+      list.push(buildCell(toLocalDateString(dt), d, false));
     }
   }
 
@@ -124,8 +121,10 @@ function buildCell(isoDate: string, day: number, inCurrentMonth: boolean): Calen
   const meta = monthDataMap.value[isoDate];
   const dt = new Date(`${isoDate}T00:00:00`);
   const dow = dt.getDay();
-  const isWeekend = dow === 0 || dow === 6;
+  const isSunday = dow === 0;
+  const isSaturday = dow === 6;
   const isHoliday = meta?.dayType === 'HOLIDAY';
+  const holidayType: HolidayType | null = isHoliday ? (meta?.holidayType ?? 'NATIONAL') : null;
   const isRegistered = meta != null && meta.dailyId != null;
   const future = isFutureDate(isoDate);
   const locked = isDateLocked(isoDate);
@@ -136,7 +135,7 @@ function buildCell(isoDate: string, day: number, inCurrentMonth: boolean): Calen
   } else if (locked) {
     disabledReason = '締め切り済みの月は登録できません';
   } else if (isRegistered) {
-    disabledReason = '登録済みです（勤怠一覧の「修正」から編集してください）';
+    disabledReason = '登録済み（勤怠一覧の「修正」から編集）';
   }
 
   return {
@@ -144,12 +143,42 @@ function buildCell(isoDate: string, day: number, inCurrentMonth: boolean): Calen
     day,
     inCurrentMonth,
     isSelected: isoDate === props.modelValue,
-    isWeekendOrHoliday: isWeekend || isHoliday,
+    isSaturday,
+    isSunday,
     holidayName: meta?.holidayName ?? null,
+    holidayType,
     isRegistered,
     isDisabled: !inCurrentMonth || future || locked || isRegistered,
     disabledReason,
   };
+}
+
+const activeHolidayInfo = computed(() => {
+  const target =
+    hoveredCell.value && hoveredCell.value.inCurrentMonth && hoveredCell.value.holidayName
+      ? hoveredCell.value
+      : cells.value.find((c) => c.isSelected && c.holidayName);
+  if (!target || !target.holidayName) return null;
+
+  const badge = target.holidayType === 'COMPANY' ? '会社休日' : '祝日';
+  return {
+    dateLabel: target.isoDate.replace(/-/g, '/'),
+    name: target.holidayName,
+    badge,
+    type: target.holidayType ?? 'NATIONAL',
+  };
+});
+
+function getTooltipText(cell: CalendarCell): string {
+  const parts: string[] = [];
+  if (cell.holidayName) {
+    const label = cell.holidayType === 'COMPANY' ? '会社休日' : '祝日';
+    parts.push(`${cell.holidayName}（${label}）`);
+  }
+  if (cell.disabledReason) {
+    parts.push(cell.disabledReason);
+  }
+  return parts.join(' / ');
 }
 
 function togglePopup() {
@@ -158,6 +187,7 @@ function togglePopup() {
 }
 
 function prevMonth() {
+  hoveredCell.value = null;
   if (viewMonth.value === 1) {
     viewYear.value -= 1;
     viewMonth.value = 12;
@@ -167,6 +197,7 @@ function prevMonth() {
 }
 
 function nextMonth() {
+  hoveredCell.value = null;
   if (viewMonth.value === 12) {
     viewYear.value += 1;
     viewMonth.value = 1;
@@ -241,38 +272,72 @@ onBeforeUnmount(() => {
           v-for="(wd, idx) in weekdays"
           :key="wd"
           class="weekday-cell"
-          :class="{ weekend: idx === 0 || idx === 6 }"
+          :class="{ sunday: idx === 0, saturday: idx === 6 }"
         >
           {{ wd }}
         </span>
       </div>
 
       <div class="days-grid" :class="{ loading: loadingMonth }">
-        <button
+        <div
           v-for="cell in cells"
           :key="cell.isoDate"
-          type="button"
-          class="day-cell"
-          :class="{
-            'other-month': !cell.inCurrentMonth,
-            selected: cell.isSelected,
-            'weekend-holiday': cell.inCurrentMonth && cell.isWeekendOrHoliday && !cell.isSelected,
-            registered: cell.inCurrentMonth && cell.isRegistered,
-            disabled: cell.isDisabled,
-          }"
-          :disabled="cell.isDisabled"
-          :title="cell.disabledReason || cell.holidayName || ''"
-          @click="selectCell(cell)"
+          class="day-cell-wrapper"
+          @mouseenter="hoveredCell = cell"
+          @mouseleave="hoveredCell = null"
         >
-          {{ cell.day }}
-        </button>
+          <button
+            type="button"
+            class="day-cell"
+            :class="{
+              'other-month': !cell.inCurrentMonth,
+              selected: cell.isSelected,
+              'national-holiday':
+                cell.inCurrentMonth && cell.holidayType === 'NATIONAL' && !cell.isSelected,
+              'company-holiday':
+                cell.inCurrentMonth && cell.holidayType === 'COMPANY' && !cell.isSelected,
+              sunday:
+                cell.inCurrentMonth && !cell.holidayType && cell.isSunday && !cell.isSelected,
+              saturday:
+                cell.inCurrentMonth && !cell.holidayType && cell.isSaturday && !cell.isSelected,
+              registered: cell.inCurrentMonth && cell.isRegistered,
+              disabled: cell.isDisabled,
+            }"
+            :disabled="cell.isDisabled"
+            @click="selectCell(cell)"
+          >
+            <span>{{ cell.day }}</span>
+            <span
+              v-if="cell.inCurrentMonth && cell.holidayType"
+              class="holiday-dot"
+              :class="cell.holidayType === 'COMPANY' ? 'company' : 'national'"
+            ></span>
+          </button>
+
+          <div
+            v-if="cell.inCurrentMonth && getTooltipText(cell)"
+            class="day-tooltip"
+            role="tooltip"
+          >
+            {{ getTooltipText(cell) }}
+          </div>
+        </div>
+      </div>
+
+      <div v-if="activeHolidayInfo" class="holiday-info-bar" :class="activeHolidayInfo.type.toLowerCase()">
+        <span class="holiday-info-badge">{{ activeHolidayInfo.badge }}</span>
+        <span class="holiday-info-text">
+          {{ activeHolidayInfo.dateLabel }} {{ activeHolidayInfo.name }}
+        </span>
       </div>
 
       <div class="calendar-footer">
-        <span class="legend">
-          <span class="legend-dot"></span>
-          土曜・日曜・祝日
-        </span>
+        <div class="legend-group">
+          <span class="legend"><span class="legend-dot sat"></span>土曜</span>
+          <span class="legend"><span class="legend-dot sun"></span>日曜</span>
+          <span class="legend"><span class="legend-dot national"></span>祝日</span>
+          <span class="legend"><span class="legend-dot company"></span>会社休日</span>
+        </div>
         <button type="button" class="today-btn" @click="selectToday">今日</button>
       </div>
     </div>
@@ -325,7 +390,7 @@ onBeforeUnmount(() => {
   top: calc(100% + 6px);
   left: 0;
   z-index: 60;
-  width: 280px;
+  width: 304px;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
@@ -378,8 +443,12 @@ onBeforeUnmount(() => {
   color: var(--color-text-muted);
 }
 
-.weekday-cell.weekend {
-  color: var(--color-secondary);
+.weekday-cell.saturday {
+  color: #0284c7;
+}
+
+.weekday-cell.sunday {
+  color: #dc2626;
 }
 
 .days-grid {
@@ -392,10 +461,16 @@ onBeforeUnmount(() => {
   opacity: 0.6;
 }
 
+.day-cell-wrapper {
+  position: relative;
+  display: flex;
+  justify-content: center;
+}
+
 .day-cell {
-  width: 32px;
-  height: 32px;
-  margin: 0 auto;
+  position: relative;
+  width: 34px;
+  height: 34px;
   border: none;
   border-radius: 50%;
   background: transparent;
@@ -404,6 +479,7 @@ onBeforeUnmount(() => {
   font-weight: 500;
   cursor: pointer;
   display: inline-flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   transition: background-color 0.15s ease, color 0.15s ease;
@@ -413,10 +489,32 @@ onBeforeUnmount(() => {
   background: #e2e8f0;
 }
 
-.day-cell.weekend-holiday {
+/* Thứ 7: Xanh dương */
+.day-cell.saturday {
   background: #e0f2fe;
-  color: var(--color-brand-primary);
+  color: #0284c7;
   font-weight: 600;
+}
+
+/* Chủ Nhật: Đỏ nhạt */
+.day-cell.sunday {
+  background: #fee2e2;
+  color: #dc2626;
+  font-weight: 600;
+}
+
+/* Ngày lễ Nhật Bản (祝日): Hồng đậm + chấm đỏ */
+.day-cell.national-holiday {
+  background: #ffe4e6;
+  color: #be123c;
+  font-weight: 700;
+}
+
+/* Ngày nghỉ công ty (会社休日): Vàng cam + chấm cam */
+.day-cell.company-holiday {
+  background: #fef3c7;
+  color: #b45309;
+  font-weight: 700;
 }
 
 .day-cell.selected {
@@ -425,12 +523,32 @@ onBeforeUnmount(() => {
   font-weight: 700;
 }
 
+.holiday-dot {
+  position: absolute;
+  bottom: 3px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+}
+
+.holiday-dot.national {
+  background: #be123c;
+}
+
+.holiday-dot.company {
+  background: #d97706;
+}
+
+.day-cell.selected .holiday-dot {
+  background: #ffffff;
+}
+
 .day-cell.other-month {
   color: #cbd5e1;
 }
 
 .day-cell.disabled {
-  opacity: 0.4;
+  opacity: 0.42;
   cursor: not-allowed;
 }
 
@@ -438,20 +556,88 @@ onBeforeUnmount(() => {
   text-decoration: line-through;
 }
 
+/* Instant hover tooltip */
+.day-tooltip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 80;
+  white-space: nowrap;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--color-deep-ocean);
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 500;
+  box-shadow: var(--shadow-md);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.12s ease;
+}
+
+.day-cell-wrapper:hover .day-tooltip {
+  opacity: 1;
+  visibility: visible;
+}
+
+.holiday-info-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 0.75rem;
+}
+
+.holiday-info-bar.national {
+  background: #fff1f2;
+  color: #be123c;
+}
+
+.holiday-info-bar.company {
+  background: #fffbeb;
+  color: #b45309;
+}
+
+.holiday-info-badge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.8);
+}
+
+.holiday-info-text {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .calendar-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   margin-top: 10px;
   padding-top: 10px;
   border-top: 1px solid var(--color-border);
 }
 
+.legend-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
 .legend {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 0.75rem;
+  gap: 4px;
+  font-size: 0.7rem;
   color: var(--color-text-muted);
 }
 
@@ -459,8 +645,23 @@ onBeforeUnmount(() => {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #93c5fd;
   display: inline-block;
+}
+
+.legend-dot.sat {
+  background: #38bdf8;
+}
+
+.legend-dot.sun {
+  background: #f87171;
+}
+
+.legend-dot.national {
+  background: #be123c;
+}
+
+.legend-dot.company {
+  background: #f59e0b;
 }
 
 .today-btn {
@@ -472,6 +673,7 @@ onBeforeUnmount(() => {
   cursor: pointer;
   padding: 2px 6px;
   border-radius: 4px;
+  flex-shrink: 0;
 }
 
 .today-btn:hover {

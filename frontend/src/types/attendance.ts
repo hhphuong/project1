@@ -2,6 +2,7 @@ import type { PaginationMeta } from '@/types/api';
 
 export type UserRole = 'MANAGER' | 'STAFF';
 export type DayType = 'WORKDAY' | 'WEEKEND' | 'HOLIDAY';
+export type HolidayType = 'NATIONAL' | 'COMPANY';
 export type DayOfWeekCode = 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN';
 
 export interface CurrentUserInfo {
@@ -51,6 +52,7 @@ export interface DailyLogItem {
   dayOfWeek: DayOfWeekCode;
   dayType: DayType;
   holidayName: string | null;
+  holidayType?: HolidayType | null;
   dailyId: number | null;
   checkInTime: string | null;
   checkOutTime: string | null;
