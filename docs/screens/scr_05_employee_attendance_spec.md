@@ -46,18 +46,25 @@
 - **Layout chung:** Dùng `AppSidebar` + `AppHeader` của hệ thống (CSS Variables trong `src/assets/styles/main.css` + `<style scoped>`, không dùng Tailwind).
 - **Sidebar trái (`#12284B`):** Active mục thứ 4 **`社員勤怠情報`** (`#0055A0`). Chỉ hiển thị mục này khi `user.role === 'MANAGER'`.
 - **Header trên:** Hiển thị Avatar + `userName` của Manager đang đăng nhập.
-- **Khu vực bộ lọc (Filter Card):** Nền `#FFFFFF`, viền `1px solid #D5E1ED`, `border-radius: 12px`, `padding: 20px`.
+- **Khu vực bộ lọc (Filter Card):** Đặt trực tiếp ở sát vùng trên cùng của nội dung trang (cách Table Card `16px`, **không hiển thị** khối tiêu đề thừa `社員勤怠情報` / `対象社員：...` phía trên Filter Card vì Sidebar đã highlight mục `社員勤怠情報` và ô `アカウント：` đã hiển thị nhân viên đang chọn). Nền `#FFFFFF`, viền `1px solid #D5E1ED`, `border-radius: 12px`, `padding: 20px`.
   - **Bên trái — Ô tìm kiếm nhân viên (`アカウント：`):**
     - Label hiển thị: `アカウント：`
-    - Thành phần **Searchable Dropdown / Combobox** có icon kính lúp (`Search` từ `lucide-vue-next`, `16px`).
+    - Thành phần **Searchable Dropdown / Combobox** (`AccountSearchSelect.vue`) có icon kính lúp SVG inline (`16px`).
     - Cho phép gõ từ khóa lọc tức thì (không phân biệt hoa/thường) theo `userName` hoặc `fullname` trên toàn bộ danh sách nhân viên active (`deleted_at IS NULL`) lấy từ `API-09`.
     - Hiển thị gợi ý dạng `userName (fullname)` để dễ phân biệt khi trùng tên.
-    - **Giá trị mặc định khi mở màn hình:** Tự động chọn tài khoản của **chính Manager đang đăng nhập** (`currentUser.userId`) và tải ngay bảng công tháng hiện tại.
-    - Khi chọn nhân viên khác: reset `page = 1` và gọi lại `API-04`.
-  - **Bên phải — Bộ chọn tháng:**
-    - Nút `< 前月`: Lùi 1 tháng, reset `page = 1`, gọi lại `API-04`.
-    - Month Picker / Dropdown hiển thị `YYYY年MM月` (VD: `2025年04月`, mặc định tháng hiện tại; đổi tháng reset `page = 1`).
-    - Nút `次月 >`: Tiến 1 tháng, reset `page = 1`, gọi lại `API-04`.
+    - **Giá trị mặc định khi mở màn hình:** Tự động chọn tài khoản của **chính Manager đang đăng nhập** (`currentUser.userId`) và tải ngay bảng công tháng hiện tại (`maxMonth`).
+    - Khi chọn nhân viên khác: reset `page = 1` và gọi lại `API-04` (giữ nguyên tháng đang xem nếu hợp lệ).
+  - **Bên phải — Bộ chọn tháng (`MonthPickerPopover.vue`) & giới hạn phạm vi `[minMonth, maxMonth]`:**
+    - Nút `< 前月`: Lùi 1 tháng, reset `page = 1`, gọi lại `API-04`; tự động **`disabled`** khi `selectedMonth <= minMonth` (không cho lùi vượt `minMonth`).
+    - Nút kích hoạt **Month Picker Popover** (`MonthPickerPopover.vue`) hiển thị `YYYY年MM月` (VD: `2026年12月`, `tabular-nums`, kèm icon chevron SVG inline):
+      - Khi bấm mở Popover (`width: 260px`, nền `#FFFFFF`, viền `1px solid #D5E1ED`, `border-radius: 12px`, `box-shadow: var(--shadow-lg)`):
+        - **Header Popover:** Nút `<` (`aria-label="前年"`, `disabled` khi `viewYear <= minYear`) — Năm đang xem `YYYY年` — Nút `>` (`aria-label="翌年"`, `disabled` khi `viewYear >= maxYear`). Đổi năm chỉ cập nhật `viewYear` trong popover (không vượt quá `[minYear, maxYear]`), chưa gọi API cho đến khi bấm chọn tháng.
+        - **Lưới 3 cột × 4 dòng (`1月`~`3月`, `4月`~`6月`, `7月`~`9月`, `10月`~`12月`):** Tháng đang chọn tô nền `#0055A0` chữ trắng đậm; tháng hiện tại hệ thống có viền nhấn `1px solid #0055A0` (nếu không bị disable); các tháng ngoài `[minMonth, maxMonth]` bị `disabled` (`color: var(--color-disabled)`, `cursor: not-allowed`, không hover, không emit).
+        - Click chọn 1 tháng hợp lệ -> emit `update:modelValue`, đóng popover, reset `page = 1` và gọi lại `API-04`; hỗ trợ đóng khi click ra ngoài hoặc nhấn `Escape`; đồng bộ `viewYear` khi bấm `< 前月` / `次月 >`.
+    - Nút `次月 >`: Tiến 1 tháng, reset `page = 1`, gọi lại `API-04`; tự động **`disabled`** khi `selectedMonth >= maxMonth` (không cho tiến vượt `maxMonth`).
+    - **Quy tắc giới hạn phạm vi tháng (5 năm gần nhất đến tháng hiện tại — tham chiếu thời hạn lưu trữ hồ sơ chấm công 5 năm theo Điều 109 Luật Tiêu chuẩn Lao động Nhật Bản):**
+      - `minMonth = (currentYear - 5)-MM` (đúng cùng tháng của 5 năm trước tính theo tháng hệ thống, VD: hệ thống `2026-11` -> `minMonth = "2021-11"`; hệ thống `2026-12` -> `minMonth = "2021-12"`). Mọi tháng cũ hơn (`< minMonth`) đều bị **disable**.
+      - `maxMonth = currentYear-MM` (tháng hiện tại của hệ thống, VD: `"2026-12"`). **Tháng hiện tại luôn enable** kể cả khi nhân viên chưa có bản ghi chấm công nào trong tháng đó (bảng hiển thị Empty State `該当する勤怠データがありません`, không cần gọi thêm API thăm dò). Toàn bộ các tháng tương lai (`> maxMonth`) đều bị **disable** (đồng bộ `BR-14`).
 - **Khu vực hành động phía trên bảng:** **KHÔNG hiển thị nút `+ 作成`**.
 
 ### 3.2. Bảng danh sách chấm công tháng (8 cột)
@@ -241,7 +248,8 @@
 ### Frontend (`frontend/src/`)
 - `types/attendance.ts`: Bổ sung interface cho `EmployeeOption`, `EmployeeAttendanceQuery`, `DailyLogListResponse` (nếu chưa có).
 - `api/reportApi.ts` (`getReportFilters`), `api/attendanceApi.ts` (`getMonthlyDailyLogs` hỗ trợ `userId`, `recordedOnly`, `page`, `size`).
-- `components/attendance/AccountSearchSelect.vue`: Searchable dropdown `アカウント：` có icon kính lúp.
+- `components/attendance/AccountSearchSelect.vue`: Searchable dropdown `アカウント：` có icon kính lúp SVG inline.
+- `components/attendance/MonthPickerPopover.vue`: Popover chọn tháng lưới 3×4 (`< YYYY年 >`, `1月`~`12月`), hỗ trợ giới hạn `[minMonth, maxMonth]`.
 - `views/ManagerAttendanceView.vue`: Màn `SCR-05` — chỉ đọc, không `+ 作成`, không `修正`, có nút `詳細` mở `POP-05`.
 - `router/index.ts`: Đăng ký route `/manager/attendance` với `meta: { requiresAuth: true, roles: ['MANAGER'] }`.
 - `components/layout/Sidebar.vue` (nếu chưa gắn link): Gắn link tab `社員勤怠情報` -> `/manager/attendance` (chỉ hiện với `MANAGER`).
@@ -263,7 +271,9 @@
 - [ ] Đăng nhập bằng tài khoản `STAFF`: không thấy tab `社員勤怠情報` trên Sidebar; gõ trực tiếp URL `/manager/attendance` bị chặn và chuyển hướng về `/attendance`.
 - [ ] Đăng nhập bằng tài khoản `MANAGER`: thấy tab `社員勤怠情報`, click vào hiển thị đúng bảng công tháng hiện tại của chính Manager.
 - [ ] Gõ một phần `userName` hoặc `fullname` vào ô `アカウント：` → danh sách lọc đúng ngay lập tức, chọn nhân viên khác → bảng tự reload dữ liệu nhân viên đó và reset về trang `1`.
-- [ ] Chuyển tháng bằng `< 前月`, `次月 >` và Dropdown `YYYY年MM月` → giữ nguyên nhân viên đang chọn, tải đúng dữ liệu tháng mới, reset về trang `1`.
+- [ ] Không hiển thị khối tiêu đề thừa phía trên Filter Card; Filter Card nằm sát trên và cách Table Card `16px`.
+- [ ] Chuyển tháng bằng `< 前月`, `次月 >` và Popover lưới 3×4 `MonthPickerPopover` (`YYYY年MM月`) → giữ nguyên nhân viên đang chọn, tải đúng dữ liệu tháng mới, reset về trang `1`; click ngoài hoặc nhấn `Esc` đóng Popover; đổi năm trong Popover không gọi API cho đến khi chọn tháng.
+- [ ] Kiểm tra giới hạn biên 5 năm `[minMonth, maxMonth]`: các tháng tương lai (`> maxMonth`) và cũ hơn 5 năm (`< (currentYear - 5)-MM`) bị disable trong Popover; các nút `<` / `>` năm và `< 前月` / `次月 >` tự động disable đúng tại biên; tháng hiện tại luôn enable và hiển thị `該当する勤怠データがありません` nếu nhân viên chưa có bản ghi chấm công trong tháng đó.
 - [ ] Bảng chỉ hiển thị các ngày đã chấm công; không có nút `+ 作成`; cột `操作` chỉ có nút `詳細`, **không có nút `修正`** (kể cả khi xem chính Manager).
 - [ ] Bấm `詳細` trên một dòng → mở popup `POP-05` với đúng `workDate` và `selectedUserId` ở chế độ chỉ đọc.
 - [ ] Chạy `mvn test` (Backend) và `npm run type-check` (Frontend) đều pass 0 lỗi.
