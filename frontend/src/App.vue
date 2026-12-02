@@ -1,25 +1,30 @@
 <script setup lang="ts">
-import { RouterLink, RouterView } from 'vue-router';
+import { computed } from 'vue';
+import { RouterView, useRoute } from 'vue-router';
+import AppHeader from '@/components/common/AppHeader.vue';
+import AppSidebar from '@/components/common/AppSidebar.vue';
 import { useNotification } from '@/composables/useNotification';
 
 const { notifications, dismiss } = useNotification();
+const route = useRoute();
+
+// Route có meta.layout = 'blank' (VD: /login) không hiển thị sidebar/khung chung.
+const isBlankLayout = computed(() => route.meta.layout === 'blank');
 </script>
 
 <template>
   <div class="app-shell">
-    <header class="app-header">
-      <div class="container header-inner">
-        <RouterLink to="/" class="brand">Project Template</RouterLink>
-        <nav class="nav-links">
-          <RouterLink to="/" class="nav-link">Home</RouterLink>
-          <RouterLink to="/products" class="nav-link">Products</RouterLink>
-        </nav>
-      </div>
-    </header>
+    <RouterView v-if="isBlankLayout" />
 
-    <main class="container app-main">
-      <RouterView />
-    </main>
+    <div v-else class="app-layout">
+      <AppSidebar />
+      <div class="app-content">
+        <AppHeader />
+        <main class="app-main">
+          <RouterView />
+        </main>
+      </div>
+    </div>
 
     <div v-if="notifications.length > 0" class="toast-container">
       <div
@@ -35,44 +40,23 @@ const { notifications, dismiss } = useNotification();
 </template>
 
 <style scoped>
-.app-header {
-  background-color: var(--color-surface);
-  border-bottom: 1px solid var(--color-border);
-}
-
-.header-inner {
+.app-layout {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 60px;
+  min-height: 100vh;
 }
 
-.brand {
-  font-weight: 700;
-  font-size: 1.1rem;
-  color: var(--color-primary);
-}
-
-.nav-links {
+.app-content {
   display: flex;
-  gap: 16px;
-}
-
-.nav-link {
-  font-weight: 500;
-  color: var(--color-text-muted);
-  padding: 6px 10px;
-  border-radius: var(--radius-sm);
-}
-
-.nav-link.router-link-active {
-  color: var(--color-primary);
-  background-color: #eff6ff;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
 }
 
 .app-main {
-  padding-top: 28px;
-  padding-bottom: 48px;
+  flex: 1;
+  min-width: 0;
+  padding: 28px 24px 48px;
+  background-color: var(--color-ams-surface);
 }
 
 .toast-container {

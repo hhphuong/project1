@@ -4,6 +4,10 @@ interface Props {
   type?: 'button' | 'submit' | 'reset';
   loading?: boolean;
   disabled?: boolean;
+  /** Nút chiếm toàn bộ chiều rộng khung chứa. */
+  block?: boolean;
+  /** Nhãn hiển thị khi loading. */
+  loadingText?: string;
 }
 
 withDefaults(defineProps<Props>(), {
@@ -11,6 +15,8 @@ withDefaults(defineProps<Props>(), {
   type: 'button',
   loading: false,
   disabled: false,
+  block: false,
+  loadingText: 'Processing...',
 });
 </script>
 
@@ -18,9 +24,10 @@ withDefaults(defineProps<Props>(), {
   <button
     :type="type"
     :disabled="disabled || loading"
-    :class="['base-btn', `base-btn--${variant}`]"
+    :aria-busy="loading"
+    :class="['base-btn', `base-btn--${variant}`, { 'base-btn--block': block }]"
   >
-    <span v-if="loading">Processing...</span>
+    <span v-if="loading">{{ loadingText }}</span>
     <slot v-else />
   </button>
 </template>
@@ -38,6 +45,11 @@ withDefaults(defineProps<Props>(), {
   font-weight: 600;
   cursor: pointer;
   transition: background-color 0.15s ease, opacity 0.15s ease;
+}
+
+.base-btn--block {
+  display: flex;
+  width: 100%;
 }
 
 .base-btn:disabled {
