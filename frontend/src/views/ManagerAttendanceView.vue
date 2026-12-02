@@ -4,6 +4,7 @@ import { storeToRefs } from 'pinia';
 import { useRouter } from 'vue-router';
 import AccountSearchSelect from '@/components/attendance/AccountSearchSelect.vue';
 import EmployeeAttendanceDetailModal from '@/components/attendance/EmployeeAttendanceDetailModal.vue';
+import MonthPickerPopover from '@/components/attendance/MonthPickerPopover.vue';
 import BaseButton from '@/components/common/BaseButton.vue';
 import BasePagination from '@/components/common/BasePagination.vue';
 import { useCurrentUser } from '@/composables/useCurrentUser';
@@ -23,7 +24,6 @@ const {
   selectedMonth,
   days,
   pagination,
-  selectedEmployee,
   loadingFilters,
   loadingLogs,
 } = storeToRefs(store);
@@ -31,6 +31,32 @@ const {
 // POP-05 modal state
 const isDetailModalOpen = ref<boolean>(false);
 const selectedWorkDate = ref<string | null>(null);
+
+function getCurrentYearMonth(): string {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  return `${year}-${month}`;
+}
+
+function shiftYearMonth(yearMonth: string, deltaMonths: number): string {
+  const [yearStr, monthStr] = yearMonth.split('-');
+  const target = new Date(Number(yearStr), Number(monthStr) - 1 + deltaMonths, 1);
+  const year = target.getFullYear();
+  const month = String(target.getMonth() + 1).padStart(2, '0');
+  return `${year}-${month}`;
+}
+
+function getMinYearMonth(baseCurrentMonth: string): string {
+  const [yearStr, monthStr] = baseCurrentMonth.split('-');
+  return `${Number(yearStr) - 5}-${monthStr}`;
+}
+
+const maxMonth = getCurrentYearMonth();
+const minMonth = getMinYearMonth(maxMonth);
+
+const canShiftPrev = computed<boolean>(() => selectedMonth.value > minMonth);
+const canShiftNext = computed<boolean>(() => selectedMonth.value < maxMonth);
 
 const isLoading = computed<boolean>(() => loadingFilters.value || loadingLogs.value);
 
@@ -43,40 +69,6 @@ const DAY_OF_WEEK_JP: Record<DayOfWeekCode, string> = {
   SAT: '土',
   SUN: '日',
 };
-
-interface MonthOption {
-  value: string;
-  label: string;
-}
-
-const monthOptions = computed<MonthOption[]>(() => {
-  const now = new Date();
-  const baseYear = now.getFullYear();
-  const baseMonth = now.getMonth();
-  const values = new Set<string>();
-
-  for (let offset = -24; offset <= 12; offset += 1) {
-    const d = new Date(baseYear, baseMonth + offset, 1);
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    values.add(`${y}-${m}`);
-  }
-
-  if (selectedMonth.value) {
-    values.add(selectedMonth.value);
-  }
-
-  return Array.from(values)
-    .sort()
-    .reverse()
-    .map((value) => {
-      const [y, m] = value.split('-');
-      return {
-        value,
-        label: `${y}年${m}月`,
-      };
-    });
-});
 
 function formatMonthDay(workDate: string): string {
   const parts = workDate.split('-');
@@ -142,16 +134,22 @@ async function handleSelectUser(userId: number): Promise<void> {
   }
 }
 
-async function handleMonthSelect(event: Event): Promise<void> {
-  const target = event.target as HTMLSelectElement;
+async function handleChangeMonth(month: string): Promise<void> {
+  if (month < minMonth || month > maxMonth) {
+    return;
+  }
   try {
-    await store.changeMonth(target.value);
+    await store.changeMonth(month);
   } catch (err) {
     await handleApiError(err);
   }
 }
 
 async function handleShiftMonth(delta: number): Promise<void> {
+  const targetMonth = shiftYearMonth(selectedMonth.value, delta);
+  if (targetMonth < minMonth || targetMonth > maxMonth) {
+    return;
+  }
   try {
     await store.shiftMonth(delta);
   } catch (err) {
@@ -188,15 +186,6 @@ onMounted(async () => {
 
 <template>
   <section class="manager-attendance">
-    <div class="page-header">
-      <div class="page-title-group">
-        <h1 class="page-title">社員勤怠情報</h1>
-        <p v-if="selectedEmployee" class="page-subtitle">
-          対象社員：{{ selectedEmployee.userName }} ({{ selectedEmployee.fullname }})
-        </p>
-      </div>
-    </div>
-
     <div class="card filter-card">
       <div class="filter-left">
         <AccountSearchSelect
@@ -211,30 +200,23 @@ onMounted(async () => {
       <div class="filter-right">
         <BaseButton
           variant="secondary"
-          :disabled="isLoading"
+          :disabled="isLoading || !canShiftPrev"
           @click="handleShiftMonth(-1)"
         >
           &lt; 前月
         </BaseButton>
 
-        <div class="month-select-wrap">
-          <label for="manager-attendance-month" class="sr-only">対象月</label>
-          <select
-            id="manager-attendance-month"
-            class="form-input month-select"
-            :value="selectedMonth"
-            :disabled="isLoading"
-            @change="handleMonthSelect"
-          >
-            <option v-for="option in monthOptions" :key="option.value" :value="option.value">
-              {{ option.label }}
-            </option>
-          </select>
-        </div>
+        <MonthPickerPopover
+          :model-value="selectedMonth"
+          :min-month="minMonth"
+          :max-month="maxMonth"
+          :disabled="isLoading"
+          @update:model-value="handleChangeMonth"
+        />
 
         <BaseButton
           variant="secondary"
-          :disabled="isLoading"
+          :disabled="isLoading || !canShiftNext"
           @click="handleShiftMonth(1)"
         >
           次月 &gt;
@@ -331,33 +313,6 @@ onMounted(async () => {
   color: var(--color-ams-text);
 }
 
-.page-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
-.page-title-group {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.page-title {
-  margin: 0;
-  font-size: 24px;
-  font-weight: 700;
-  color: var(--color-deep-ocean);
-}
-
-.page-subtitle {
-  margin: 0;
-  font-size: 14px;
-  color: var(--color-text-muted);
-}
-
 .filter-card {
   background-color: #ffffff;
   border: 1px solid var(--color-ams-border);
@@ -381,20 +336,6 @@ onMounted(async () => {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-}
-
-.month-select-wrap {
-  min-width: 144px;
-}
-
-.month-select {
-  border-color: var(--color-ams-border);
-  border-radius: 8px;
-  color: var(--color-deep-ocean);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-  cursor: pointer;
 }
 
 .table-card {
@@ -498,17 +439,5 @@ onMounted(async () => {
   to {
     transform: rotate(360deg);
   }
-}
-
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
 }
 </style>
