@@ -18,3 +18,4 @@ public class ManHoursItemResponse {
     private long totalMinutes;
     private String totalFormatted;
 }
+

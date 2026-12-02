@@ -21,3 +21,4 @@ public class ManHoursSummaryResponse {
     private List<ManHoursItemResponse> items;
     private PageMeta pagination;
 }
+

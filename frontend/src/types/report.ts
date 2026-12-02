@@ -28,3 +28,4 @@ export interface ManHoursQuery {
   page?: number;
   size?: number;
 }
+

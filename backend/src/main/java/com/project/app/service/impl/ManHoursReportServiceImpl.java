@@ -174,3 +174,4 @@ public class ManHoursReportServiceImpl implements ManHoursReportService {
         return normalized;
     }
 }
+

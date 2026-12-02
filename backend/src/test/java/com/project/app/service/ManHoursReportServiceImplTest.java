@@ -161,3 +161,4 @@ class ManHoursReportServiceImplTest {
                 .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR));
     }
 }
+
