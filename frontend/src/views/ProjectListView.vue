@@ -173,9 +173,9 @@ function handleCloseAddMember(): void {
 }
 
 /** POP-03 thêm thành công -> đóng POP-03, cập nhật POP-02 (API-13) và card SCR-04 (API-12). */
-function handleMemberAdded(): void {
+function handleMemberAdded(_projectId: number, addedCount: number): void {
   handleCloseAddMember();
-  notifySuccess('メンバーを追加しました。');
+  notifySuccess(`${addedCount}名のメンバーを追加しました。`);
   void detailModalRef.value?.reload();
   refreshProjectCards();
 }
