@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { projectApi } from '@/api/projectApi';
 import BaseButton from '@/components/common/BaseButton.vue';
 import MemberSearchSelect from '@/components/project/MemberSearchSelect.vue';
@@ -8,8 +8,9 @@ import { ApiClientError } from '@/types/api';
 import type { SelectableUser } from '@/types/project';
 
 /**
- * POP-03: Thêm thành viên vào Dự án (メンバーを追加). Chỉ MANAGER, mở đè trên POP-02.
- * Thành công -> emit `added` (cha đóng popup, reload POP-02 / SCR-04 và notifySuccess).
+ * POP-03: Thêm thành viên vào Dự án (メンバーを追加). Chỉ manager của dự án, mở đè trên POP-02.
+ * Chọn được nhiều nhân viên một lần (chip); gửi API-16 với 1..N phần tử `isManager = false`.
+ * Thành công -> emit `added(projectId, addedCount)` (cha đóng popup, reload POP-02 / SCR-04, notifySuccess).
  */
 interface Props {
   open: boolean;
@@ -20,8 +21,11 @@ const props = defineProps<Props>();
 
 const emit = defineEmits<{
   (e: 'close'): void;
-  (e: 'added', projectId: number): void;
+  (e: 'added', projectId: number, addedCount: number): void;
 }>();
+
+/** Khớp giới hạn `AddProjectMembersRequest.MAX_MEMBERS` của API-16. */
+const MAX_MEMBERS_PER_REQUEST = 100;
 
 const { notifyError } = useNotification();
 
@@ -32,16 +36,18 @@ const ERROR_ID = 'pop03-member-error';
 const users = ref<SelectableUser[]>([]);
 const loadingUsers = ref<boolean>(false);
 const loadError = ref<string | null>(null);
-const selectedUserId = ref<number | null>(null);
+const selectedUserIds = ref<number[]>([]);
 const fieldError = ref<string | null>(null);
 const submitting = ref<boolean>(false);
 let requestSeq = 0;
+
+const selectedCount = computed<number>(() => selectedUserIds.value.length);
 
 function resetState(): void {
   users.value = [];
   loadingUsers.value = false;
   loadError.value = null;
-  selectedUserId.value = null;
+  selectedUserIds.value = [];
   fieldError.value = null;
   submitting.value = false;
 }
@@ -63,9 +69,10 @@ function handleFatalError(err: unknown): boolean {
   return false;
 }
 
-async function loadUsers(): Promise<void> {
+/** Gọi API-15. Trả true nếu tải thành công (danh sách `users` đã được cập nhật). */
+async function loadUsers(): Promise<boolean> {
   if (!props.open || props.projectId === null) {
-    return;
+    return false;
   }
   const seq = ++requestSeq;
   loadingUsers.value = true;
@@ -74,15 +81,16 @@ async function loadUsers(): Promise<void> {
   try {
     const result = await projectApi.getSelectableUsers(props.projectId);
     if (seq !== requestSeq || !props.open) {
-      return;
+      return false;
     }
     users.value = result;
+    return true;
   } catch (err) {
     if (seq !== requestSeq || !props.open) {
-      return;
+      return false;
     }
     if (handleFatalError(err)) {
-      return;
+      return false;
     }
     if (
       err instanceof ApiClientError &&
@@ -90,16 +98,37 @@ async function loadUsers(): Promise<void> {
     ) {
       notifyError('プロジェクトが見つかりませんでした。');
       emit('close');
-      return;
+      return false;
     }
     const message = '社員一覧の取得に失敗しました。';
     loadError.value = message;
     notifyError(message);
+    return false;
   } finally {
     if (seq === requestSeq) {
       loadingUsers.value = false;
     }
   }
+}
+
+/**
+ * Sau lỗi 409 / 404 của API-16: tải lại API-15 và bỏ khỏi lựa chọn những người không còn
+ * thêm được (vừa trở thành thành viên, hoặc tài khoản đã bị xóa). Trả về tên account đã bỏ.
+ */
+async function pruneUnavailableSelections(): Promise<string[] | null> {
+  const previousUsers = users.value;
+  const reloaded = await loadUsers();
+  if (!reloaded) {
+    return null;
+  }
+  const availableIds = new Set(users.value.map((user) => user.userId));
+  const removedIds = selectedUserIds.value.filter((id) => !availableIds.has(id));
+  if (removedIds.length > 0) {
+    selectedUserIds.value = selectedUserIds.value.filter((id) => availableIds.has(id));
+  }
+  return removedIds.map(
+    (id) => previousUsers.find((user) => user.userId === id)?.userName ?? `ID ${id}`,
+  );
 }
 
 watch(
@@ -114,8 +143,8 @@ watch(
   { immediate: true },
 );
 
-watch(selectedUserId, (value) => {
-  if (value !== null) {
+watch(selectedCount, (count) => {
+  if (count > 0) {
     fieldError.value = null;
   }
 });
@@ -124,8 +153,12 @@ async function handleSubmit(): Promise<void> {
   if (submitting.value || props.projectId === null) {
     return;
   }
-  if (selectedUserId.value === null) {
+  if (selectedCount.value === 0) {
     fieldError.value = '社員を選択してください。';
+    return;
+  }
+  if (selectedCount.value > MAX_MEMBERS_PER_REQUEST) {
+    fieldError.value = `一度に追加できるのは${MAX_MEMBERS_PER_REQUEST}名までです。`;
     return;
   }
 
@@ -134,29 +167,35 @@ async function handleSubmit(): Promise<void> {
   fieldError.value = null;
 
   try {
-    await projectApi.addMembers(projectId, {
-      members: [{ userId: selectedUserId.value, isManager: false }],
+    const result = await projectApi.addMembers(projectId, {
+      members: selectedUserIds.value.map((userId) => ({ userId, isManager: false })),
     });
     if (!props.open) {
       return;
     }
-    emit('added', projectId);
+    emit('added', projectId, result.addedCount);
   } catch (err) {
     if (!props.open || handleFatalError(err)) {
       return;
     }
-    // Lỗi 4xx/5xx: giữ nguyên nhân viên đang chọn.
+    // Lỗi 4xx/5xx: giữ nguyên các nhân viên đang chọn (trừ người không còn thêm được).
     if (err instanceof ApiClientError) {
-      if (err.status === 409 || err.errorCode === 'DUPLICATE_PROJECT_MEMBER') {
-        fieldError.value = 'この社員は既にプロジェクトのメンバーです。';
+      const isDuplicate = err.status === 409 || err.errorCode === 'DUPLICATE_PROJECT_MEMBER';
+      const isNotFound = err.status === 404 || err.errorCode === 'RESOURCE_NOT_FOUND';
+      if (isDuplicate || isNotFound) {
+        // All-or-nothing: không ai được thêm. Bỏ người không còn hợp lệ để bấm 追加 lại được ngay.
+        const removedNames = await pruneUnavailableSelections();
+        if (removedNames && removedNames.length > 0) {
+          fieldError.value = `${removedNames.join('、')} は追加できないため、選択から外しました。もう一度「追加」を押してください。`;
+        } else if (isDuplicate) {
+          fieldError.value = '既にプロジェクトのメンバーである社員が含まれています。';
+        } else {
+          notifyError('プロジェクトまたは社員が見つかりませんでした。');
+        }
         return;
       }
       if (err.status === 400 || err.errorCode === 'VALIDATION_ERROR') {
         fieldError.value = err.message || '入力内容が正しくありません。';
-        return;
-      }
-      if (err.status === 404 || err.errorCode === 'RESOURCE_NOT_FOUND') {
-        notifyError('プロジェクトまたは社員が見つかりませんでした。');
         return;
       }
     }
@@ -254,9 +293,10 @@ onBeforeUnmount(() => {
           </label>
 
           <MemberSearchSelect
-            v-model="selectedUserId"
+            v-model="selectedUserIds"
             :options="users"
             :input-id="INPUT_ID"
+            :max-selected="MAX_MEMBERS_PER_REQUEST"
             :loading="loadingUsers"
             :disabled="submitting || loadError !== null"
             :invalid="fieldError !== null"
@@ -266,7 +306,9 @@ onBeforeUnmount(() => {
           <p v-if="fieldError" :id="ERROR_ID" class="form-error field-error" role="alert">
             {{ fieldError }}
           </p>
-          <p :id="HELP_ID" class="field-help">プロジェクトに参加させる社員を選択してください。</p>
+          <p :id="HELP_ID" class="field-help">
+            プロジェクトに参加させる社員を選択してください（複数選択可）。
+          </p>
 
           <div v-if="loadError" class="load-error">
             <span>{{ loadError }}</span>
@@ -289,6 +331,7 @@ onBeforeUnmount(() => {
         >
           <span aria-hidden="true">＋</span>
           <span>追加</span>
+          <span v-if="selectedCount > 0" class="submit-count">（{{ selectedCount }}名）</span>
         </BaseButton>
       </footer>
     </form>
@@ -454,6 +497,10 @@ onBeforeUnmount(() => {
   border-radius: 8px;
   background-color: var(--color-brand-primary);
   font-weight: 500;
+}
+
+.submit-count {
+  font-variant-numeric: tabular-nums;
 }
 
 .modal-footer .submit-btn:hover:not(:disabled) {

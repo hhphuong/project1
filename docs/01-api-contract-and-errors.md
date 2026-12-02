@@ -362,6 +362,7 @@
   }
   ```
 - **Response `200 OK` (`ApiResponse.data`):** `{ "projectId": 10, "addedCount": 2 }`.
+- **Lưu ý FE (`POP-03`):** gửi **1..N phần tử** theo số người đã chọn (multi-select, tối đa 100), luôn `isManager = false`. Khi nhận `409` / `404`, FE gọi lại `API-15` và tự bỏ khỏi lựa chọn những người không còn thêm được rồi cho người dùng gửi lại.
 - **Lưu ý BE:**
   - Không phải manager của dự án -> `403 FORBIDDEN_ACCESS`.
   - `isManager` chỉ nhận `false` hoặc bỏ trống (thành viên thường); `isManager = true` -> `400 VALIDATION_ERROR`. Manager của dự án luôn là người tạo (`API-14`).
