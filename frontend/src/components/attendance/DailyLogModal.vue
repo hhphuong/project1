@@ -1,0 +1,834 @@
+<script setup lang="ts">
+import { computed, reactive, ref, watch } from 'vue';
+import { useRouter } from 'vue-router';
+import { attendanceApi } from '@/api/attendanceApi';
+import DatePickerPopup from '@/components/attendance/DatePickerPopup.vue';
+import { useNotification } from '@/composables/useNotification';
+import { ApiClientError } from '@/types/api';
+import type { ProjectSummary, TaskOption } from '@/types/attendance';
+import {
+  calculateShift,
+  formatMinutesToHours,
+  getTodayDateString,
+  HOUR_OPTIONS_24,
+  isDateLocked,
+  isFutureDate,
+  MINUTE_STEP_10_OPTIONS,
+  MINUTE_STEP_10_STRINGS,
+  TASK_HOUR_OPTIONS,
+} from '@/utils/attendanceTime';
+
+interface TaskRow {
+  uid: number;
+  projectId: number | '';
+  taskId: number | '';
+  hours: number;
+  minutes: number;
+}
+
+const props = defineProps<{
+  open: boolean;
+  initialWorkDate?: string;
+}>();
+
+const emit = defineEmits<{
+  (e: 'close'): void;
+  (e: 'saved', workDate: string): void;
+}>();
+
+const router = useRouter();
+const { notifySuccess, notifyError } = useNotification();
+
+const loadingMaster = ref(false);
+const submitting = ref(false);
+const formError = ref('');
+
+const projects = ref<ProjectSummary[]>([]);
+const tasks = ref<TaskOption[]>([]);
+
+let nextRowUid = 1;
+
+const form = reactive({
+  workDate: '',
+  checkInHour: '08',
+  checkInMinute: '00',
+  checkOutHour: '17',
+  checkOutMinute: '00',
+  breakMinutes: 60,
+  rows: [] as TaskRow[],
+});
+
+function createEmptyRow(defaultHours = 0): TaskRow {
+  return {
+    uid: nextRowUid++,
+    projectId: projects.value[0]?.projectId ?? '',
+    taskId: tasks.value[0]?.taskId ?? '',
+    hours: defaultHours,
+    minutes: 0,
+  };
+}
+
+function resetForm() {
+  formError.value = '';
+  form.workDate = props.initialWorkDate || getTodayDateString();
+  form.checkInHour = '08';
+  form.checkInMinute = '00';
+  form.checkOutHour = '17';
+  form.checkOutMinute = '00';
+  form.breakMinutes = 60;
+  form.rows = [createEmptyRow(8)];
+}
+
+async function loadMasterData() {
+  loadingMaster.value = true;
+  try {
+    const [taskRes, projectRes] = await Promise.all([
+      attendanceApi.getMasterTasks(),
+      attendanceApi.getActiveProjects(100),
+    ]);
+    tasks.value = taskRes.tasks;
+    projects.value = projectRes.projects;
+  } catch (err) {
+    const msg = err instanceof ApiClientError ? err.message : 'マスタデータの取得に失敗しました。';
+    notifyError(msg);
+  } finally {
+    loadingMaster.value = false;
+  }
+}
+
+watch(
+  () => props.open,
+  async (opened) => {
+    if (opened) {
+      await loadMasterData();
+      resetForm();
+    }
+  },
+  { immediate: true },
+);
+
+const shift = computed(() =>
+  calculateShift(
+    form.checkInHour,
+    form.checkInMinute,
+    form.checkOutHour,
+    form.checkOutMinute,
+    form.breakMinutes,
+  ),
+);
+
+const totalTaskMinutes = computed(() =>
+  form.rows.reduce((sum, r) => sum + r.hours * 60 + r.minutes, 0),
+);
+
+const isEffortMatched = computed(
+  () => shift.value.actualMinutes > 0 && totalTaskMinutes.value === shift.value.actualMinutes,
+);
+
+const canAddRow = computed(() => form.rows.length < 20);
+
+function addRow() {
+  if (!canAddRow.value) return;
+  form.rows.push(createEmptyRow(0));
+}
+
+function removeRow(uid: number) {
+  if (form.rows.length <= 1) return;
+  form.rows = form.rows.filter((r) => r.uid !== uid);
+}
+
+function validateBeforeSubmit(): string | null {
+  if (!form.workDate) {
+    return '対象日を選択してください。';
+  }
+  if (isFutureDate(form.workDate)) {
+    return '未来の日付は登録できません。';
+  }
+  if (isDateLocked(form.workDate)) {
+    return 'この月は締め切り済みのため登録できません。';
+  }
+  if (form.breakMinutes < 0 || form.breakMinutes % 10 !== 0) {
+    return '休憩時間は0以上かつ10分単位で入力してください。';
+  }
+  if (shift.value.actualMinutes <= 0) {
+    return '実労働時間は0より大きくなるように入力してください。';
+  }
+  if (form.rows.length < 1 || form.rows.length > 20) {
+    return '作業詳細は1件以上20件以下で入力してください。';
+  }
+  for (let i = 0; i < form.rows.length; i++) {
+    const row = form.rows[i];
+    const effort = row.hours * 60 + row.minutes;
+    if (!row.projectId || !row.taskId) {
+      return `${i + 1}行目のプロジェクトと作業を選択してください。`;
+    }
+    if (effort <= 0 || effort > 1850 || effort % 10 !== 0) {
+      return `${i + 1}行目の作業時間は0:10〜30:50（10分単位）で入力してください。`;
+    }
+  }
+  if (totalTaskMinutes.value !== shift.value.actualMinutes) {
+    return `作業時間合計（${formatMinutesToHours(totalTaskMinutes.value)}）が実労働時間（${formatMinutesToHours(shift.value.actualMinutes)}）と一致しません。`;
+  }
+  return null;
+}
+
+async function handleSubmit() {
+  formError.value = '';
+  const validationError = validateBeforeSubmit();
+  if (validationError) {
+    formError.value = validationError;
+    return;
+  }
+
+  submitting.value = true;
+  try {
+    const res = await attendanceApi.createDailyLog({
+      workDate: form.workDate,
+      checkInTime: `${form.checkInHour}:${form.checkInMinute}`,
+      checkOutTime: `${form.checkOutHour}:${form.checkOutMinute}`,
+      breakMinutes: shift.value.effectiveBreakMinutes,
+      details: form.rows.map((r) => ({
+        projectId: Number(r.projectId),
+        taskId: Number(r.taskId),
+        effortMinutes: r.hours * 60 + r.minutes,
+      })),
+    });
+
+    notifySuccess('日別勤怠を登録しました。');
+    emit('saved', res.workDate);
+    emit('close');
+    // Cách 2: Chuyển sang SCR-03 ngay sau khi đăng ký thành công ở POP-01
+    await router.push({ name: 'daily-log-edit', params: { workDate: res.workDate } });
+  } catch (err) {
+    if (err instanceof ApiClientError) {
+      if (err.errorCode === 'DUPLICATE_WORK_DATE') {
+        formError.value = 'この日付は既に登録済みです。勤怠一覧の「修正」から編集してください。';
+      } else if (err.errorCode === 'MONTH_LOCKED') {
+        formError.value = 'この月は締め切り済みのため登録できません。';
+      } else if (err.errorCode === 'FUTURE_DATE_NOT_ALLOWED') {
+        formError.value = '未来の日付は登録できません。';
+      } else if (err.errorCode === 'EFFORT_MISMATCH') {
+        formError.value = '作業時間合計が実労働時間と一致しません。';
+      } else {
+        formError.value = err.message;
+      }
+    } else {
+      formError.value = '登録に失敗しました。時間をおいて再度お試しください。';
+    }
+  } finally {
+    submitting.value = false;
+  }
+}
+</script>
+
+<template>
+  <Teleport to="body">
+    <div v-if="open" class="modal-backdrop" @click.self="emit('close')">
+      <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="pop01-title">
+        <div class="modal-header">
+          <div class="modal-title-group">
+            <span class="title-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <rect x="3" y="4" width="18" height="18" rx="2" />
+                <line x1="16" y1="2" x2="16" y2="6" />
+                <line x1="8" y1="2" x2="8" y2="6" />
+                <line x1="3" y1="10" x2="21" y2="10" />
+              </svg>
+            </span>
+            <h2 id="pop01-title" class="modal-title">日別勤怠登録</h2>
+          </div>
+          <button type="button" class="close-btn" aria-label="閉じる" @click="emit('close')">
+            &times;
+          </button>
+        </div>
+
+        <div class="modal-body">
+          <div v-if="formError" class="alert-error">{{ formError }}</div>
+
+          <div class="target-date-section">
+            <label class="field-label">
+              対象日
+              <span class="required-badge">必須</span>
+            </label>
+            <DatePickerPopup v-model="form.workDate" :disabled="submitting" />
+          </div>
+
+          <!-- 勤怠情報 -->
+          <section class="section-box">
+            <h3 class="section-heading">勤怠情報</h3>
+            <div class="time-inputs-row">
+              <div class="time-field">
+                <label class="sub-label">出勤時間</label>
+                <div class="time-select-pair">
+                  <select v-model="form.checkInHour" class="select-input">
+                    <option v-for="h in HOUR_OPTIONS_24" :key="h" :value="h">{{ h }}</option>
+                  </select>
+                  <span class="colon">:</span>
+                  <select v-model="form.checkInMinute" class="select-input">
+                    <option v-for="m in MINUTE_STEP_10_STRINGS" :key="m" :value="m">{{ m }}</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="time-field">
+                <label class="sub-label">退勤時間</label>
+                <div class="time-select-pair">
+                  <select v-model="form.checkOutHour" class="select-input">
+                    <option v-for="h in HOUR_OPTIONS_24" :key="h" :value="h">{{ h }}</option>
+                  </select>
+                  <span class="colon">:</span>
+                  <select v-model="form.checkOutMinute" class="select-input">
+                    <option v-for="m in MINUTE_STEP_10_STRINGS" :key="m" :value="m">{{ m }}</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="time-field">
+                <label class="sub-label">休憩時間</label>
+                <div class="break-input-group">
+                  <input
+                    v-model.number="form.breakMinutes"
+                    type="number"
+                    min="0"
+                    step="10"
+                    class="break-input"
+                    :disabled="shift.autoZeroBreak"
+                  />
+                  <span class="unit-text">分</span>
+                </div>
+                <span v-if="shift.autoZeroBreak" class="hint-text">昼休憩外のため自動0分</span>
+              </div>
+            </div>
+
+            <div class="summary-metrics">
+              <div class="metric-item">
+                <span class="metric-label">所定内勤務時間</span>
+                <span class="metric-value regular">{{ formatMinutesToHours(shift.regularMinutes) }}</span>
+              </div>
+              <div class="metric-divider"></div>
+              <div class="metric-item">
+                <span class="metric-label">残業時間</span>
+                <span class="metric-value overtime">{{ formatMinutesToHours(shift.overtimeMinutes) }}</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- 作業詳細 -->
+          <section class="section-box">
+            <h3 class="section-heading">作業詳細</h3>
+            <div v-if="loadingMaster" class="loading-text">マスタ読み込み中...</div>
+            <div v-else class="task-table-wrapper">
+              <table class="task-table">
+                <thead>
+                  <tr>
+                    <th class="col-project">プロジェクト</th>
+                    <th class="col-task">作業</th>
+                    <th class="col-hour">時間</th>
+                    <th class="col-min">分</th>
+                    <th class="col-total">合計</th>
+                    <th class="col-action">操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="row in form.rows" :key="row.uid">
+                    <td>
+                      <select v-model="row.projectId" class="select-input full-width">
+                        <option value="" disabled>選択してください</option>
+                        <option
+                          v-for="proj in projects"
+                          :key="proj.projectId"
+                          :value="proj.projectId"
+                        >
+                          {{ proj.projectName }}
+                        </option>
+                      </select>
+                    </td>
+                    <td>
+                      <select v-model="row.taskId" class="select-input full-width">
+                        <option value="" disabled>選択してください</option>
+                        <option v-for="t in tasks" :key="t.taskId" :value="t.taskId">
+                          {{ t.taskName }}
+                        </option>
+                      </select>
+                    </td>
+                    <td>
+                      <select v-model.number="row.hours" class="select-input">
+                        <option v-for="h in TASK_HOUR_OPTIONS" :key="h" :value="h">{{ h }}</option>
+                      </select>
+                    </td>
+                    <td>
+                      <select v-model.number="row.minutes" class="select-input">
+                        <option v-for="m in MINUTE_STEP_10_OPTIONS" :key="m" :value="m">{{ m }}</option>
+                      </select>
+                    </td>
+                    <td class="cell-total">
+                      {{ formatMinutesToHours(row.hours * 60 + row.minutes) }}
+                    </td>
+                    <td class="cell-action">
+                      <button
+                        type="button"
+                        class="remove-row-btn"
+                        :disabled="form.rows.length <= 1"
+                        aria-label="行を削除"
+                        @click="removeRow(row.uid)"
+                      >
+                        &times;
+                      </button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+
+              <div class="task-table-footer">
+                <button
+                  type="button"
+                  class="add-row-btn"
+                  :disabled="!canAddRow"
+                  @click="addRow"
+                >
+                  + 行を追加
+                </button>
+                <div class="gokei-badge" :class="{ mismatch: !isEffortMatched }">
+                  <span>合計時間</span>
+                  <strong>{{ formatMinutesToHours(totalTaskMinutes) }}</strong>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-cancel" :disabled="submitting" @click="emit('close')">
+            キャンセル
+          </button>
+          <button
+            type="button"
+            class="btn-submit"
+            :disabled="submitting || loadingMaster"
+            @click="handleSubmit"
+          >
+            {{ submitting ? '登録中...' : '登録' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </Teleport>
+</template>
+
+<style scoped>
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: var(--color-modal-overlay);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.modal-dialog {
+  width: 100%;
+  max-width: 780px;
+  max-height: 90vh;
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 24px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.modal-title-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.title-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: #eff6ff;
+  color: var(--color-brand-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.title-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.modal-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--color-deep-ocean);
+}
+
+.close-btn {
+  border: none;
+  background: transparent;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+
+.close-btn:hover {
+  background: #f1f5f9;
+  color: var(--color-text);
+}
+
+.modal-body {
+  padding: 20px 24px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.alert-error {
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.target-date-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--color-deep-ocean);
+}
+
+.required-badge {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #fee2e2;
+  color: #dc2626;
+}
+
+.section-box {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 16px 18px;
+  background: var(--color-surface);
+}
+
+.section-heading {
+  margin: 0 0 14px;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--color-deep-ocean);
+  padding-left: 10px;
+  border-left: 3px solid var(--color-brand-primary);
+}
+
+.time-inputs-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  align-items: flex-start;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.time-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sub-label {
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+  font-weight: 600;
+}
+
+.time-select-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.colon {
+  font-weight: 700;
+  color: var(--color-text-muted);
+}
+
+.select-input {
+  padding: 7px 10px;
+  border: 1px solid var(--color-ams-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  font-size: 0.9rem;
+  color: var(--color-text);
+}
+
+.select-input.full-width {
+  width: 100%;
+}
+
+.break-input-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.break-input {
+  width: 78px;
+  padding: 7px 10px;
+  border: 1px solid var(--color-ams-border);
+  border-radius: var(--radius-sm);
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.unit-text {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.hint-text {
+  font-size: 0.72rem;
+  color: var(--color-secondary);
+}
+
+.summary-metrics {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  padding-top: 12px;
+}
+
+.metric-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.metric-label {
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+.metric-value {
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.metric-value.regular {
+  color: #10b981;
+}
+
+.metric-value.overtime {
+  color: #f59e0b;
+}
+
+.metric-divider {
+  width: 1px;
+  height: 36px;
+  background: var(--color-border);
+}
+
+.task-table-wrapper {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.task-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.task-table th {
+  background: #eaf3fb;
+  color: var(--color-deep-ocean);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-align: left;
+  padding: 10px 10px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.task-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid #f1f5f9;
+  vertical-align: middle;
+}
+
+.col-project {
+  width: 32%;
+}
+
+.col-task {
+  width: 32%;
+}
+
+.col-hour,
+.col-min {
+  width: 11%;
+}
+
+.col-total {
+  width: 8%;
+  text-align: center !important;
+}
+
+.col-action {
+  width: 6%;
+  text-align: center !important;
+}
+
+.cell-total {
+  font-weight: 700;
+  text-align: center;
+  color: var(--color-deep-ocean);
+}
+
+.cell-action {
+  text-align: center;
+}
+
+.remove-row-btn {
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.remove-row-btn:hover:not(:disabled) {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
+
+.remove-row-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.task-table-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  background: #fafcfe;
+}
+
+.add-row-btn {
+  padding: 6px 12px;
+  border: 1px solid var(--color-secondary);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-brand-primary);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.add-row-btn:hover:not(:disabled) {
+  background: #eff6ff;
+}
+
+.add-row-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.gokei-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  border-radius: var(--radius-sm);
+  background: #eaf3fb;
+  color: var(--color-deep-ocean);
+  font-size: 0.85rem;
+}
+
+.gokei-badge.mismatch {
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
+}
+
+.modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 14px 24px;
+  border-top: 1px solid var(--color-border);
+  background: #fafcfe;
+}
+
+.btn-cancel {
+  padding: 9px 18px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-cancel:hover:not(:disabled) {
+  background: #f1f5f9;
+}
+
+.btn-submit {
+  padding: 9px 22px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--color-brand-primary);
+  color: #ffffff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-submit:hover:not(:disabled) {
+  background: var(--color-brand-primary-hover);
+}
+
+.btn-submit:disabled,
+.btn-cancel:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.loading-text {
+  padding: 16px;
+  text-align: center;
+  color: var(--color-text-muted);
+  font-size: 0.9rem;
+}
+</style>

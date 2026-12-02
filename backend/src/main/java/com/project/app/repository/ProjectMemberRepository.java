@@ -13,6 +13,10 @@ import java.util.List;
 @Repository
 public interface ProjectMemberRepository extends JpaRepository<ProjectMember, ProjectMemberId> {
 
+    List<ProjectMember> findByIdUserIdAndDeletedAtIsNull(Long userId);
+
+    List<ProjectMember> findByIdProjectIdInAndDeletedAtIsNull(Collection<Long> projectIds);
+
     /** Kiểm tra user có đang là thành viên active của dự án hay không. */
     boolean existsByIdProjectIdAndIdUserIdAndDeletedAtIsNull(Long projectId, Long userId);
 

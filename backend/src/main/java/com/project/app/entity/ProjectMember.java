@@ -32,7 +32,6 @@ public class ProjectMember extends BaseEntity {
     @Builder.Default
     @Column(name = "is_manager", nullable = false)
     private Boolean isManager = false;
-
     /** Quan hệ chỉ-đọc cùng cột user_id (để lấy fullname, departmentName khi hiển thị thành viên). */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", insertable = false, updatable = false)

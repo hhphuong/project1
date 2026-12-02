@@ -15,4 +15,8 @@ public interface DailyLogRepository extends JpaRepository<DailyLog, Long> {
             Long userId, LocalDate startDate, LocalDate endDate);
 
     Optional<DailyLog> findByUserIdAndWorkDateAndDeletedAtIsNull(Long userId, LocalDate workDate);
+
+    Optional<DailyLog> findByDailyIdAndDeletedAtIsNull(Long dailyId);
+
+    boolean existsByUserIdAndWorkDateAndDeletedAtIsNull(Long userId, LocalDate workDate);
 }

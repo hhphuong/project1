@@ -8,11 +8,18 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
 @Repository
 public interface ProjectRepository extends JpaRepository<Project, Long> {
+
+    List<Project> findByProjectIdInAndDeletedAtIsNull(Collection<Long> projectIds);
+
+    List<Project> findByProjectIdInAndIsActiveTrueAndDeletedAtIsNullOrderByProjectCodeAsc(Collection<Long> projectIds);
+
+    List<Project> findByProjectIdInAndDeletedAtIsNullOrderByProjectCodeAsc(Collection<Long> projectIds);
 
     Optional<Project> findByProjectIdAndDeletedAtIsNull(Long projectId);
 

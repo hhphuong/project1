@@ -11,6 +11,7 @@ import java.util.List;
 @Repository
 public interface DailyLogDetailRepository extends JpaRepository<DailyLogDetail, Long> {
 
+    List<DailyLogDetail> findByDailyIdAndDeletedAtIsNullOrderByLogDetailIdAsc(Long dailyId);
     @Query("""
             SELECT d FROM DailyLogDetail d
             JOIN FETCH d.project
