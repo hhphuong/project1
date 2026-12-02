@@ -113,8 +113,13 @@ async function loadScreenData() {
       form.rows = [createEmptyRow()];
     }
   } catch (err) {
-    pageError.value =
-      err instanceof ApiClientError ? err.message : '勤怠詳細の取得に失敗しました。';
+    if (err instanceof ApiClientError && err.errorCode === 'FORBIDDEN_ACCESS') {
+      pageError.value = 'この勤怠データを閲覧する権限がありません。';
+    } else if (err instanceof ApiClientError && err.errorCode === 'UNAUTHORIZED') {
+      pageError.value = 'ログインの有効期限が切れました。再度ログインしてください。';
+    } else {
+      pageError.value = '勤怠詳細の取得に失敗しました。時間をおいて再度お試しください。';
+    }
   } finally {
     loading.value = false;
   }
@@ -215,14 +220,30 @@ async function handleSubmit() {
     await router.push('/daily-logs');
   } catch (err) {
     if (err instanceof ApiClientError) {
-      if (err.errorCode === 'MONTH_LOCKED') {
-        formError.value = 'この月は締め切り済みのため修正できません。';
-      } else if (err.errorCode === 'EFFORT_MISMATCH') {
-        formError.value = '作業時間合計が実労働時間と一致しません。';
-      } else if (err.errorCode === 'FORBIDDEN_ACCESS') {
-        formError.value = '他の社員の勤怠データは修正できません。';
-      } else {
-        formError.value = err.message;
+      switch (err.errorCode) {
+        case 'MONTH_LOCKED':
+          formError.value = 'この月は締め切り済みのため修正できません。';
+          break;
+        case 'FUTURE_DATE_NOT_ALLOWED':
+          formError.value = '未来の日付は修正できません。';
+          break;
+        case 'EFFORT_MISMATCH':
+          formError.value = '作業時間合計が実労働時間と一致しません。';
+          break;
+        case 'VALIDATION_ERROR':
+          formError.value = '入力内容に誤りがあります。各項目を確認してください。';
+          break;
+        case 'FORBIDDEN_ACCESS':
+          formError.value = '他の社員の勤怠データは修正できません。';
+          break;
+        case 'RESOURCE_NOT_FOUND':
+          formError.value = '対象の勤怠データが見つかりません。';
+          break;
+        case 'UNAUTHORIZED':
+          formError.value = 'ログインの有効期限が切れました。再度ログインしてください。';
+          break;
+        default:
+          formError.value = '更新に失敗しました。時間をおいて再度お試しください。';
       }
     } else {
       notifyError('更新に失敗しました。時間をおいて再度お試しください。');
@@ -269,7 +290,7 @@ async function handleSubmit() {
 
         <div class="time-inputs-row">
           <div class="time-field">
-            <label class="sub-label">出勤時間</label>
+            <label class="sub-label">出勤時間<span class="required-mark">*</span></label>
             <div class="time-select-pair">
               <select v-model="form.checkInHour" class="select-input" :disabled="isLocked || submitting">
                 <option v-for="h in HOUR_OPTIONS_24" :key="h" :value="h">{{ h }}</option>
@@ -282,7 +303,7 @@ async function handleSubmit() {
           </div>
 
           <div class="time-field">
-            <label class="sub-label">退勤時間</label>
+            <label class="sub-label">退勤時間<span class="required-mark">*</span></label>
             <div class="time-select-pair">
               <select v-model="form.checkOutHour" class="select-input" :disabled="isLocked || submitting">
                 <option v-for="h in HOUR_OPTIONS_24" :key="h" :value="h">{{ h }}</option>
@@ -331,10 +352,10 @@ async function handleSubmit() {
           <table class="task-table">
             <thead>
               <tr>
-                <th class="col-project">プロジェクト</th>
-                <th class="col-task">作業</th>
-                <th class="col-hour">時間</th>
-                <th class="col-min">分</th>
+                <th class="col-project">プロジェクト<span class="required-mark">*</span></th>
+                <th class="col-task">作業<span class="required-mark">*</span></th>
+                <th class="col-hour">時間<span class="required-mark">*</span></th>
+                <th class="col-min">分<span class="required-mark">*</span></th>
                 <th class="col-total">合計</th>
                 <th class="col-action">操作</th>
               </tr>
@@ -544,6 +565,12 @@ async function handleSubmit() {
   font-size: 0.8rem;
   color: var(--color-text-muted);
   font-weight: 600;
+}
+
+.required-mark {
+  color: var(--color-danger);
+  font-weight: 700;
+  margin-left: 3px;
 }
 
 .time-select-pair {

@@ -88,9 +88,8 @@ async function loadMasterData() {
     ]);
     tasks.value = taskRes.tasks;
     projects.value = projectRes.projects;
-  } catch (err) {
-    const msg = err instanceof ApiClientError ? err.message : 'マスタデータの取得に失敗しました。';
-    notifyError(msg);
+  } catch {
+    notifyError('マスタデータの取得に失敗しました。時間をおいて再度お試しください。');
   } finally {
     loadingMaster.value = false;
   }
@@ -201,16 +200,30 @@ async function handleSubmit() {
     await router.push({ name: 'daily-log-edit', params: { workDate: res.workDate } });
   } catch (err) {
     if (err instanceof ApiClientError) {
-      if (err.errorCode === 'DUPLICATE_WORK_DATE') {
-        formError.value = 'この日付は既に登録済みです。勤怠一覧の「修正」から編集してください。';
-      } else if (err.errorCode === 'MONTH_LOCKED') {
-        formError.value = 'この月は締め切り済みのため登録できません。';
-      } else if (err.errorCode === 'FUTURE_DATE_NOT_ALLOWED') {
-        formError.value = '未来の日付は登録できません。';
-      } else if (err.errorCode === 'EFFORT_MISMATCH') {
-        formError.value = '作業時間合計が実労働時間と一致しません。';
-      } else {
-        formError.value = err.message;
+      switch (err.errorCode) {
+        case 'DUPLICATE_WORK_DATE':
+          formError.value = 'この日付は既に登録済みです。勤怠一覧の「修正」から編集してください。';
+          break;
+        case 'MONTH_LOCKED':
+          formError.value = 'この月は締め切り済みのため登録できません。';
+          break;
+        case 'FUTURE_DATE_NOT_ALLOWED':
+          formError.value = '未来の日付は登録できません。';
+          break;
+        case 'EFFORT_MISMATCH':
+          formError.value = '作業時間合計が実労働時間と一致しません。';
+          break;
+        case 'VALIDATION_ERROR':
+          formError.value = '入力内容に誤りがあります。各項目を確認してください。';
+          break;
+        case 'FORBIDDEN_ACCESS':
+          formError.value = 'この操作を行う権限がありません。';
+          break;
+        case 'UNAUTHORIZED':
+          formError.value = 'ログインの有効期限が切れました。再度ログインしてください。';
+          break;
+        default:
+          formError.value = '登録に失敗しました。時間をおいて再度お試しください。';
       }
     } else {
       formError.value = '登録に失敗しました。時間をおいて再度お試しください。';
@@ -247,8 +260,7 @@ async function handleSubmit() {
 
           <div class="target-date-section">
             <label class="field-label">
-              対象日
-              <span class="required-badge">必須</span>
+              対象日<span class="required-mark">*</span>
             </label>
             <DatePickerPopup v-model="form.workDate" :disabled="submitting" />
           </div>
@@ -258,7 +270,7 @@ async function handleSubmit() {
             <h3 class="section-heading">勤怠情報</h3>
             <div class="time-inputs-row">
               <div class="time-field">
-                <label class="sub-label">出勤時間</label>
+                <label class="sub-label">出勤時間<span class="required-mark">*</span></label>
                 <div class="time-select-pair">
                   <select v-model="form.checkInHour" class="select-input">
                     <option v-for="h in HOUR_OPTIONS_24" :key="h" :value="h">{{ h }}</option>
@@ -271,7 +283,7 @@ async function handleSubmit() {
               </div>
 
               <div class="time-field">
-                <label class="sub-label">退勤時間</label>
+                <label class="sub-label">退勤時間<span class="required-mark">*</span></label>
                 <div class="time-select-pair">
                   <select v-model="form.checkOutHour" class="select-input">
                     <option v-for="h in HOUR_OPTIONS_24" :key="h" :value="h">{{ h }}</option>
@@ -321,10 +333,10 @@ async function handleSubmit() {
               <table class="task-table">
                 <thead>
                   <tr>
-                    <th class="col-project">プロジェクト</th>
-                    <th class="col-task">作業</th>
-                    <th class="col-hour">時間</th>
-                    <th class="col-min">分</th>
+                    <th class="col-project">プロジェクト<span class="required-mark">*</span></th>
+                    <th class="col-task">作業<span class="required-mark">*</span></th>
+                    <th class="col-hour">時間<span class="required-mark">*</span></th>
+                    <th class="col-min">分<span class="required-mark">*</span></th>
                     <th class="col-total">合計</th>
                     <th class="col-action">操作</th>
                   </tr>
@@ -524,13 +536,10 @@ async function handleSubmit() {
   color: var(--color-deep-ocean);
 }
 
-.required-badge {
-  font-size: 0.7rem;
+.required-mark {
+  color: var(--color-danger);
   font-weight: 700;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: #fee2e2;
-  color: #dc2626;
+  margin-left: 3px;
 }
 
 .section-box {
