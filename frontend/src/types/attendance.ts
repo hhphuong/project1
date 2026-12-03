@@ -2,6 +2,7 @@ import type { PaginationMeta } from '@/types/api';
 
 export type UserRole = 'MANAGER' | 'STAFF';
 export type DayType = 'WORKDAY' | 'WEEKEND' | 'HOLIDAY';
+export type HolidayType = 'NATIONAL' | 'COMPANY';
 export type DayOfWeekCode = 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN';
 
 export interface CurrentUserInfo {
@@ -51,6 +52,7 @@ export interface DailyLogItem {
   dayOfWeek: DayOfWeekCode;
   dayType: DayType;
   holidayName: string | null;
+  holidayType?: HolidayType | null;
   dailyId: number | null;
   checkInTime: string | null;
   checkOutTime: string | null;
@@ -68,4 +70,115 @@ export interface DailyLogListResponse {
   summary: DailyLogSummary;
   days: DailyLogItem[];
   pagination: PaginationMeta;
+}
+
+export interface DailyLogDetailItem {
+  logDetailId: number;
+  projectId: number;
+  projectCode: string | null;
+  projectName: string | null;
+  taskId: number;
+  taskCode: string | null;
+  taskName: string | null;
+  effortMinutes: number;
+}
+
+export interface DailyLogDetailResponse {
+  workDate: string;
+  isLocked: boolean;
+  exists: boolean;
+  dailyId: number | null;
+  checkInTime: string | null;
+  checkOutTime: string | null;
+  breakMinutes: number | null;
+  regularMinutes: number | null;
+  overtimeMinutes: number | null;
+  actualMinutes: number | null;
+  details: DailyLogDetailItem[];
+}
+
+export interface DailyLogDetailPayload {
+  projectId: number;
+  taskId: number;
+  effortMinutes: number;
+}
+
+export interface CreateDailyLogPayload {
+  workDate: string;
+  checkInTime: string;
+  checkOutTime: string;
+  breakMinutes: number;
+  details: DailyLogDetailPayload[];
+}
+
+export interface UpdateDailyLogPayload {
+  checkInTime: string;
+  checkOutTime: string;
+  breakMinutes: number;
+  details: DailyLogDetailPayload[];
+}
+
+export interface DailyLogSaveResponse {
+  dailyId: number;
+  workDate: string;
+  regularMinutes: number;
+  overtimeMinutes: number;
+  actualMinutes: number;
+  message: string;
+}
+
+export interface TaskOption {
+  taskId: number;
+  taskCode: string;
+  taskName: string;
+  isCommon: boolean;
+}
+
+export interface MasterTaskListResponse {
+  departmentId: number | null;
+  tasks: TaskOption[];
+}
+
+export interface ProjectSummary {
+  projectId: number;
+  projectCode: string;
+  projectName: string;
+  isActive: boolean;
+  isManager: boolean;
+  memberCount: number;
+}
+
+export interface ProjectListResponse {
+  canCreateProject: boolean;
+  projects: ProjectSummary[];
+  pagination: PaginationMeta;
+}
+
+export interface DailyLogDetailItem {
+  logDetailId: number;
+  projectId: number;
+  projectCode: string;
+  projectName: string;
+  taskId: number;
+  taskCode: string;
+  taskName: string;
+  effortMinutes: number;
+}
+
+export interface DailyLogDetailResponse {
+  userId: number;
+  userName: string;
+  fullname: string;
+  workDate: string;
+  dayOfWeek: DayOfWeekCode;
+  isLocked: boolean;
+  exists: boolean;
+  dailyId: number | null;
+  checkInTime: string | null;
+  checkOutTime: string | null;
+  breakMinutes: number | null;
+  regularMinutes: number | null;
+  overtimeMinutes: number | null;
+  actualMinutes: number | null;
+  details: DailyLogDetailItem[];
 }

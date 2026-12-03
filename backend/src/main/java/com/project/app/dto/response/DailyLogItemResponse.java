@@ -15,6 +15,7 @@ public class DailyLogItemResponse {
     private String dayOfWeek;
     private String dayType;
     private String holidayName;
+    private String holidayType;
     private Long dailyId;
     private String checkInTime;
     private String checkOutTime;

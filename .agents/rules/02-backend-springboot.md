@@ -33,7 +33,7 @@ com.project.app/
 
 ### Luật phân tầng:
 - **Controller:** Prefix bắt buộc là **`/api/v1/...`**. Chỉ nhận request, validate `@Valid`, gọi `Service`, trả `ResponseEntity<ApiResponse<T>>` (ngoại trừ `API-11` xuất CSV trả `ResponseEntity<byte[]>`). **Không** viết logic nghiệp vụ hoặc gọi `Repository` trực tiếp.
-- **Service:** Dùng Constructor Injection (`@RequiredArgsConstructor` + `private final`). Đặt `@Transactional(readOnly = true)` ở cấp class và `@Transactional` ở các hàm ghi (`POST`/`PUT`/`DELETE`). Toàn bộ phân quyền (`STAFF`/`MANAGER`), kiểm tra khóa sổ tháng (`MONTH_LOCKED`) và công thức `BR-01 ~ BR-15` phải nằm ở Service.
+- **Service:** Dùng Constructor Injection (`@RequiredArgsConstructor` + `private final`). Đặt `@Transactional(readOnly = true)` ở cấp class và `@Transactional` ở các hàm ghi (`POST`/`PUT`/`DELETE`). Toàn bộ phân quyền (`STAFF`/`MANAGER`), kiểm tra khóa sổ tháng (`MONTH_LOCKED`) và công thức `BR-01 ~ BR-16` phải nằm ở Service.
 - **Mapper:** Tách riêng class `@Component` trong `mapper/` (theo mẫu `ProductMapper`), không map thủ công rải rác trong Controller.
 - **Repository:** Mọi query nghiệp vụ bắt buộc lọc `deletedAt IS NULL` (`deleted_at IS NULL`).
 
