@@ -1,6 +1,19 @@
 import type { PaginationMeta } from '@/types/api';
 
 export type ManHoursMode = 'PROJECT_TASK' | 'DEPARTMENT_TASK' | 'DEPARTMENT_PROJECT';
+export type ManHoursExportType = 'PROJECT_TASK' | 'DEPT_TASK' | 'DEPT_PROJECT';
+
+export interface ManHoursExportQuery {
+  type: ManHoursExportType;
+  month: string;
+  departmentId?: number | null;
+  userId?: number | null;
+}
+
+export interface CsvExportDownloadResult {
+  blob: Blob;
+  filename: string;
+}
 
 export interface ManHoursItem {
   primaryCode: string;
