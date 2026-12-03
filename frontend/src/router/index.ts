@@ -71,6 +71,16 @@ const router = createRouter({
         roles: ['MANAGER'],
       },
     },
+    {
+      path: '/reports/man-hours',
+      name: 'man-hours-report',
+      component: () => import('@/views/ManHoursReportView.vue'),
+      meta: {
+        requiresAuth: true,
+        roles: ['MANAGER'],
+        title: '工数集計',
+      },
+    },
   ],
 });
 
