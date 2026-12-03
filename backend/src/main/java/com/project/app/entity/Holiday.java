@@ -31,6 +31,10 @@ public class Holiday extends BaseEntity {
     @Column(name = "holiday_name", nullable = false, length = 50)
     private String holidayName;
 
+    @Builder.Default
+    @Column(name = "holiday_type", nullable = false, length = 20)
+    private String holidayType = "NATIONAL";
+
     @Column(name = "holiday_date", nullable = false, unique = true)
     private LocalDate holidayDate;
 }
