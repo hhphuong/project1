@@ -15,6 +15,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 
+import java.nio.charset.Charset;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -159,6 +160,84 @@ class ManHoursReportServiceImplTest {
         assertThatThrownBy(() -> service.getManHoursSummary("2025-04", null, null, "INVALID_MODE", 1, 20))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR));
+    }
+
+    @Test
+    void exportManHoursCsv_shouldThrow403_whenStaffAccesses() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(staff);
+
+        assertThatThrownBy(() -> service.exportManHoursCsv("PROJECT_TASK", "2026-11", null, null))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+                    assertThat(be.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN_ACCESS);
+                });
+
+        verifyNoInteractions(dailyLogDetailRepository);
+    }
+
+    @Test
+    void exportManHoursCsv_shouldThrow400_whenMonthOrTypeMissingOrInvalid() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(manager);
+
+        assertThatThrownBy(() -> service.exportManHoursCsv("PROJECT_TASK", null, null, null))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR));
+
+        assertThatThrownBy(() -> service.exportManHoursCsv("PROJECT_TASK", "2026-13", null, null))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR));
+
+        assertThatThrownBy(() -> service.exportManHoursCsv(null, "2026-11", null, null))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR));
+
+        assertThatThrownBy(() -> service.exportManHoursCsv("UNKNOWN_TYPE", "2026-11", null, null))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR));
+    }
+
+    @Test
+    void exportManHoursCsv_shouldEncodeMs932WithCrlfAndEscapeCsv() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(manager);
+        when(dailyLogDetailRepository.aggregateByProjectTask(
+                LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30), 1, null))
+                .thenReturn(List.of(
+                        row("PRJ-001", "勤怠管理, \"Phase1\"", "01", "要件定義", 1200),
+                        row("PRJ-002", "人事システム", "02", "基本設計", 90)
+                ));
+
+        ManHoursReportService.CsvExportResult result =
+                service.exportManHoursCsv("PROJECT_TASK", "2026-11", 1, null);
+
+        assertThat(result.filename()).isEqualTo("manhours_202611.csv");
+        String decoded = new String(result.content(), Charset.forName("MS932"));
+        assertThat(decoded).isEqualTo(
+                "プロジェクト,プロジェクト名,作業,作業名,工数\r\n"
+                        + "PRJ-001,\"勤怠管理, \"\"Phase1\"\"\",01,要件定義,20:00\r\n"
+                        + "PRJ-002,人事システム,02,基本設計,01:30\r\n");
+    }
+
+    @Test
+    void exportManHoursCsv_shouldSupportDeptTaskAndDeptProjectAndEmptyData() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(manager);
+        when(dailyLogDetailRepository.aggregateByDepartmentTask(
+                LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30), null, null))
+                .thenReturn(List.of(row("DEV", "開発部", "01", "要件定義", 2400)));
+        when(dailyLogDetailRepository.aggregateByDepartmentProject(
+                LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30), null, null))
+                .thenReturn(List.of());
+
+        ManHoursReportService.CsvExportResult deptTask =
+                service.exportManHoursCsv("DEPT_TASK", "2026-11", null, null);
+        assertThat(new String(deptTask.content(), Charset.forName("MS932")))
+                .isEqualTo("部門,部門名,作業,作業名,工数\r\nDEV,開発部,01,要件定義,40:00\r\n");
+
+        ManHoursReportService.CsvExportResult deptProjectEmpty =
+                service.exportManHoursCsv("DEPT_PROJECT", "2026-11", null, null);
+        assertThat(new String(deptProjectEmpty.content(), Charset.forName("MS932")))
+                .isEqualTo("部門,部門名,プロジェクト,プロジェクト名,工数\r\n");
     }
 }
 

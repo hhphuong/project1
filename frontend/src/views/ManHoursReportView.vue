@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { reportApi } from '@/api/reportApi';
 import BasePagination from '@/components/common/BasePagination.vue';
+import CsvExportConfirmModal from '@/components/report/CsvExportConfirmModal.vue';
 import ReportFilterSelect, {
   type SelectOptionItem,
 } from '@/components/report/ReportFilterSelect.vue';
@@ -10,7 +11,7 @@ import { ApiClientError } from '@/types/api';
 import type { DepartmentOption, EmployeeOption } from '@/types/attendance';
 import type { ManHoursItem, ManHoursMode } from '@/types/report';
 
-const { notifySuccess, notifyError } = useNotification();
+const { notifyError } = useNotification();
 
 const PAGE_SIZE = 20;
 
@@ -74,6 +75,7 @@ const totalPages = ref<number>(0);
 const loadingFilters = ref<boolean>(false);
 const loadingTable = ref<boolean>(false);
 const errorMessage = ref<string>('');
+const showExportModal = ref<boolean>(false);
 
 const currentTab = computed<TabDefinition>(
   () => TABS.find((t) => t.mode === activeMode.value) ?? TABS[0],
@@ -219,9 +221,8 @@ function handlePageChange(nextPage: number) {
   fetchManHours();
 }
 
-// TODO: Assigned to another team member (API-11 Shift-JIS CSV export / POP-06)
 function handleExportCsv() {
-  notifySuccess('CSV出力機能は現在準備中です。');
+  showExportModal.value = true;
 }
 
 onMounted(async () => {
@@ -357,6 +358,16 @@ onMounted(async () => {
         />
       </div>
     </div>
+
+    <CsvExportConfirmModal
+      v-if="showExportModal"
+      :month="selectedMonth"
+      :department-id="selectedDepartmentId"
+      :user-id="selectedUserId"
+      :mode="activeMode"
+      :tab-label="currentTab.label"
+      @close="showExportModal = false"
+    />
   </section>
 </template>
 
