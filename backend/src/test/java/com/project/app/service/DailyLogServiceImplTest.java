@@ -30,8 +30,11 @@ import org.springframework.http.HttpStatus;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -443,6 +446,67 @@ class DailyLogServiceImplTest {
                     assertThat(businessEx.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
                     assertThat(businessEx.getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR);
                 });
+    }
+
+    @Test
+    void getMonthlyDailyLogs_shouldSetCanEditTrueForUnlockedOwnMonthAndFalseForLockedMonth() {
+        CurrentUser staff = new CurrentUser(2L, "suzuki haruka", "鈴木 春香", "STAFF", 1);
+        YearMonth currentMonth = YearMonth.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+        LocalDate currentWorkDate = currentMonth.atDay(1);
+
+        DailyLog unlockedLog = log(30L, 2L, currentWorkDate, 9, 0, 18, 0, 60);
+        when(currentUserProvider.getCurrentUser()).thenReturn(staff);
+        when(dailyLogRepository.findByUserIdAndWorkDateBetweenAndDeletedAtIsNullOrderByWorkDateAsc(
+                2L, currentMonth.atDay(1), currentMonth.atEndOfMonth())).thenReturn(List.of(unlockedLog));
+        when(holidayRepository.findByHolidayDateBetweenAndDeletedAtIsNull(
+                currentMonth.atDay(1), currentMonth.atEndOfMonth())).thenReturn(List.of());
+
+        DailyLogListResponse unlockedResponse = dailyLogService.getMonthlyDailyLogs(
+                currentMonth.toString(), null, true, 1, 10);
+
+        assertThat(unlockedResponse.isLocked()).isFalse();
+        assertThat(unlockedResponse.getDays()).hasSize(1);
+        assertThat(unlockedResponse.getDays().get(0).isCanEdit()).isTrue();
+
+        YearMonth lockedMonth = YearMonth.of(2025, 1);
+        DailyLog lockedLog = log(31L, 2L, lockedMonth.atDay(5), 9, 0, 18, 0, 60);
+        when(dailyLogRepository.findByUserIdAndWorkDateBetweenAndDeletedAtIsNullOrderByWorkDateAsc(
+                2L, lockedMonth.atDay(1), lockedMonth.atEndOfMonth())).thenReturn(List.of(lockedLog));
+        when(holidayRepository.findByHolidayDateBetweenAndDeletedAtIsNull(
+                lockedMonth.atDay(1), lockedMonth.atEndOfMonth())).thenReturn(List.of());
+
+        DailyLogListResponse lockedResponse = dailyLogService.getMonthlyDailyLogs(
+                lockedMonth.toString(), null, true, 1, 10);
+
+        assertThat(lockedResponse.isLocked()).isTrue();
+        assertThat(lockedResponse.getDays()).hasSize(1);
+        assertThat(lockedResponse.getDays().get(0).isCanEdit()).isFalse();
+    }
+
+    @Test
+    void getMonthlyDailyLogs_shouldPaginate15RecordsWithSize10AndKeepFullMonthSummary() {
+        CurrentUser staff = new CurrentUser(2L, "suzuki haruka", "鈴木 春香", "STAFF", 1);
+        List<DailyLog> fifteenLogs = IntStream.rangeClosed(1, 15)
+                .mapToObj(day -> log((long) day, 2L, LocalDate.of(2025, 4, day), 9, 0, 18, 0, 60))
+                .toList();
+
+        when(currentUserProvider.getCurrentUser()).thenReturn(staff);
+        when(dailyLogRepository.findByUserIdAndWorkDateBetweenAndDeletedAtIsNullOrderByWorkDateAsc(
+                2L, LocalDate.of(2025, 4, 1), LocalDate.of(2025, 4, 30))).thenReturn(fifteenLogs);
+        when(holidayRepository.findByHolidayDateBetweenAndDeletedAtIsNull(
+                LocalDate.of(2025, 4, 1), LocalDate.of(2025, 4, 30))).thenReturn(List.of());
+
+        DailyLogListResponse page1 = dailyLogService.getMonthlyDailyLogs("2025-04", null, true, 1, 10);
+        DailyLogListResponse page2 = dailyLogService.getMonthlyDailyLogs("2025-04", null, true, 2, 10);
+
+        assertThat(page1.getDays()).hasSize(10);
+        assertThat(page2.getDays()).hasSize(5);
+        assertThat(page1.getPagination().getTotalElements()).isEqualTo(15);
+        assertThat(page1.getPagination().getTotalPages()).isEqualTo(2);
+        assertThat(page1.getSummary().getWorkingDays()).isEqualTo(15);
+        assertThat(page2.getSummary().getWorkingDays()).isEqualTo(15);
+        assertThat(page1.getSummary().getTotalActualMinutes()).isEqualTo(7200);
+        assertThat(page2.getSummary().getTotalActualMinutes()).isEqualTo(7200);
     }
 
     private DailyLog log(

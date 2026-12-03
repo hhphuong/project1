@@ -1,5 +1,4 @@
 import { createRouter, createWebHistory } from 'vue-router';
-import HomeView from '@/views/HomeView.vue';
 import { useNotification } from '@/composables/useNotification';
 import { useAuthStore } from '@/stores/authStore';
 import { ApiClientError } from '@/types/api';
@@ -37,8 +36,11 @@ const router = createRouter({
     {
       path: HOME_PATH,
       name: 'daily-logs',
-      // TODO (SCR-02): thay HomeView bằng view danh sách chấm công tháng.
-      component: HomeView,
+      component: () => import('@/views/AttendanceListView.vue'),
+      meta: {
+        requiresAuth: true,
+        roles: ['STAFF', 'MANAGER'],
+      },
     },
     {
       path: '/daily-logs/:workDate(\\d{4}-\\d{2}-\\d{2})',
