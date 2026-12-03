@@ -1,6 +1,5 @@
 export interface ApiResponse<T> {
   success: boolean;
-  /** Mã lỗi chuẩn từ BE (VD: INVALID_CREDENTIALS). Chỉ có khi success = false. */
   errorCode?: string;
   message: string;
   data: T;
@@ -14,10 +13,6 @@ export interface PaginationMeta {
   totalPages: number;
 }
 
-/**
- * Lỗi chuẩn hóa từ axiosClient: giữ HTTP status, errorCode và details (map lỗi theo field,
- * VD: VALIDATION_ERROR -> { userName: '...' }) để form hiển thị lỗi đúng chỗ.
- */
 export class ApiClientError extends Error {
   status?: number;
   errorCode?: string;

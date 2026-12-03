@@ -1,10 +1,6 @@
 package com.project.app.service;
 
-import com.project.app.dto.request.CreateDailyLogRequest;
-import com.project.app.dto.request.UpdateDailyLogRequest;
-import com.project.app.dto.response.DailyLogDetailResponse;
 import com.project.app.dto.response.DailyLogListResponse;
-import com.project.app.dto.response.DailyLogSaveResponse;
 
 public interface DailyLogService {
 
@@ -14,9 +10,4 @@ public interface DailyLogService {
             boolean recordedOnly,
             Integer page,
             Integer size);
-
-    DailyLogDetailResponse getDailyLogDetail(String workDate, Long userId);
-    DailyLogSaveResponse createDailyLog(CreateDailyLogRequest request);
-
-    DailyLogSaveResponse updateDailyLog(Long dailyId, UpdateDailyLogRequest request);
 }

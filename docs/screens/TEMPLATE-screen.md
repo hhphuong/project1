@@ -30,6 +30,6 @@
 
 ## 4. Validation & Trạng thái UI
 
-- **Validation phía Client (đồng bộ BE):** Liệt kê các điều kiện bắt buộc (`必須`), giới hạn độ dài, công thức tính (tham chiếu `BR-01 ~ BR-16`).
+- **Validation phía Client (đồng bộ BE):** Liệt kê các điều kiện bắt buộc (`必須`), giới hạn độ dài, công thức tính (tham chiếu `BR-01 ~ BR-15`).
 - **Xử lý Error Code từ BE:** Ghi rõ cách hiển thị khi nhận `VALIDATION_ERROR`, `EFFORT_MISMATCH`, `MONTH_LOCKED`, `DUPLICATE_*`, `FORBIDDEN_ACCESS`...
 - **Trạng thái màn hình:** Default, Loading, Empty State, Validation Error, Error (giữ nguyên dữ liệu đã nhập khi lỗi).

@@ -16,10 +16,7 @@ import java.time.LocalDateTime;
 public class ApiResponse<T> {
 
     private boolean success;
-
-    /** Mã lỗi chuẩn (VD: INVALID_CREDENTIALS). Chỉ có khi success = false. */
     private String errorCode;
-
     private String message;
     private T data;
 
@@ -61,13 +58,13 @@ public class ApiResponse<T> {
                 .build();
     }
 
-    /** Lỗi có errorCode chuẩn (dùng ở SCR-01). Tương đương {@link #errorWithCode(String, String, Object)}. */
-    public static <T> ApiResponse<T> error(String errorCode, String message, T data) {
-        return errorWithCode(errorCode, message, data);
-    }
-
     public static <T> ApiResponse<T> errorWithCode(String errorCode, String message) {
-        return errorWithCode(errorCode, message, null);
+        return ApiResponse.<T>builder()
+                .success(false)
+                .errorCode(errorCode)
+                .message(message)
+                .timestamp(LocalDateTime.now())
+                .build();
     }
 
     public static <T> ApiResponse<T> errorWithCode(String errorCode, String message, T data) {

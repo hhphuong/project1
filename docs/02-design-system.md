@@ -84,4 +84,4 @@
 - **Modal chuẩn (`POP-01` ~ `POP-06`):** Luôn gồm 3 phần cố định `Modal Header` (Icon + Title + nút `×`) -> `Modal Body` (cuộn dọc nếu dài) -> `Modal Footer` (Buttons).
 - **Responsive & Accessibility:**
   - Desktop (`1280px+`) là chuẩn gốc; viewport hẹp thì Filter Area xếp dọc (`flex-wrap`), bảng rộng cho phép `overflow-x: auto`.
-  - Mọi Input/Dropdown bắt buộc có `<label>` hiển thị rõ; trường bắt buộc đánh dấu bằng **dấu `*` màu đỏ** (`--color-danger`) ngay sau nhãn (`<span class="required-mark" aria-hidden="true">*</span>`), kèm chữ ẩn `（必須）` cho trình đọc màn hình (`.sr-only`) và `aria-required="true"` trên ô nhập. Không dùng badge chữ `必須`. Lỗi validation hiển thị ngay dưới trường bị lỗi.
+  - Mọi Input/Dropdown bắt buộc có `<label>` hiển thị rõ và ký hiệu `必須` nếu bắt buộc; lỗi validation hiển thị ngay dưới trường bị lỗi.

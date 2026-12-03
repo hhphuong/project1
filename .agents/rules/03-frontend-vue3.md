@@ -54,7 +54,7 @@ frontend/src/
 
 ## 5. Quy tắc UX & Accessibility Bắt buộc
 
-- Mọi ô Input/Dropdown phải có `<label>` hiển thị rõ; trường bắt buộc đánh dấu bằng dấu `*` màu đỏ sau nhãn (`aria-hidden="true"`) + chữ ẩn `（必須）` cho trình đọc màn hình + `aria-required="true"` trên ô nhập (xem `docs/02-design-system.md` mục 4). Không dùng badge chữ `必須`.
+- Mọi ô Input/Dropdown phải có `<label>` hiển thị rõ và ký hiệu `必須` nếu bắt buộc.
 - Ô `userName` tại `SCR-01` **cho phép khoảng trắng** (khớp dữ liệu mẫu `'sato kenji'`).
 - Nút Icon-only (`×`, xóa dòng, tìm kiếm) bắt buộc có `aria-label` và `title`.
 - Modal (`POP-01 ~ POP-06`) luôn gồm 3 phần: `Modal Header` - `Modal Body` - `Modal Footer` trên nền overlay `rgba(18, 40, 75, 0.45)`.

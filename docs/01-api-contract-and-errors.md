@@ -1,4 +1,4 @@
-# API Contract & Error Code Catalog (`API-01` ~ `API-19`)
+# API Contract & Error Code Catalog (`API-01` ~ `API-16`)
 
 > **Nguồn chuẩn:** Đồng bộ 100% giữa `API_Specification_HeThongChamCong_v1.2.xlsx` và source code thực tế `project1-main` (`ApiResponse<T>`, `GlobalExceptionHandler.java`, `axiosClient.ts`, `SecurityConfig.java`).
 > **Base URL:** `http://localhost:8080/api/v1`
@@ -50,7 +50,7 @@
 
 ---
 
-## 2. Chi tiết 19 Endpoints (`API-01` ~ `API-19`)
+## 2. Chi tiết 16 Endpoints (`API-01` ~ `API-16`)
 
 ### Nhóm 1: Đăng nhập & Xác thực (`SCR-01`)
 
@@ -286,13 +286,7 @@
 
 #### `API-12` — Lấy danh sách dự án tham gia (`GET /api/v1/projects`)
 - **Role:** `MANAGER`, `STAFF`
-- **Query Params:**
-  - `keyword`: `String` (tùy chọn, tối đa 100 ký tự) — trim, tìm `projectName LIKE %keyword%` không phân biệt hoa/thường (BE escape `%`, `_`). Rỗng = không lọc.
-  - `isActive`: `Boolean` (tùy chọn) — **không truyền = trả cả dự án đang hoạt động và đã kết thúc**; `true`/`false` để lọc theo trạng thái.
-  - `memberOnly`: `Boolean` (tùy chọn, mặc định `false`) — `true` = chỉ trả dự án mà currentUser đang là thành viên active (`project_members.deleted_at IS NULL`), **áp dụng cả với `MANAGER`**. Dùng cho dropdown chọn dự án khi chấm công (`POP-01`, `SCR-03`, `BR-16`), VD: `GET /projects?memberOnly=true&isActive=true&page=1&size=100`. `STAFF` luôn bị lọc theo thành viên dù không truyền.
-  - `managedOnly`: `Boolean` (tùy chọn, mặc định `false`) — `true` = chỉ trả dự án mà currentUser là **manager active** (`project_members.is_manager = true AND deleted_at IS NULL`). Dùng cho bộ lọc `すべて / 管理中` trên `SCR-04` (chỉ hiện với `MANAGER`). Kết hợp được với `keyword`, `isActive`, `memberOnly`. `STAFF` truyền `true` -> danh sách rỗng (STAFF không là manager dự án), không báo lỗi.
-  - `sort`: `CODE | NEWEST` (tùy chọn, mặc định `CODE`) — `CODE` = `projectCode ASC`; `NEWEST` = dự án mới thêm trước (`created_at DESC, project_id DESC`). `SCR-04` gửi `NEWEST`; dropdown chấm công (`memberOnly`) không truyền (giữ theo mã). Giá trị khác -> `400 VALIDATION_ERROR`.
-  - `page` (mặc định `1`), `size` (mặc định `10`, tối đa `100`; `SCR-04` dùng `6`).
+- **Query Params:** `isActive` (`Boolean`, mặc định `true`), `page` (mặc định `1`), `size` (mặc định `10`).
 - **Response `200 OK` (`ApiResponse.data`):**
   ```json
   {
@@ -313,20 +307,12 @@
     "pagination": { "page": 1, "size": 10, "totalElements": 12, "totalPages": 2 }
   }
   ```
-- **Lưu ý BE:**
-  - `canCreateProject = (currentUser.role == "MANAGER")`.
-  - Phạm vi: `STAFF` chỉ nhận dự án mình đang tham gia (`project_members.deleted_at IS NULL`); `MANAGER` nhận toàn bộ dự án `deleted_at IS NULL`, trừ khi truyền `memberOnly=true` (khi đó cũng chỉ nhận dự án mình đang tham gia) hoặc `managedOnly=true` (chỉ dự án mình quản lý). Sắp xếp theo `sort` (mặc định `projectCode ASC`).
-  - `isManager`: currentUser có `project_members.is_manager = true` trong dự án đó.
-  - `memberCount` đếm thành viên active; `memberPreviews` tối đa **3** người (ưu tiên `isManager`, rồi `userName`).
-- **Lỗi:** `400 VALIDATION_ERROR` (`page < 1`, `size` ngoài `1..100`, `keyword` > 100 ký tự, `sort` không thuộc `CODE | NEWEST`), `401 UNAUTHORIZED`.
+- **Lưu ý BE:** `canCreateProject = (currentUser.role == "MANAGER")`.
 
 #### `API-13` — Xem chi tiết dự án & thành viên (`GET /api/v1/projects/{projectId}`)
 - **Role:** `MANAGER`, `STAFF`
 - **Path Param:** `projectId` (`Long`).
-- **Response `200 OK` (`ApiResponse.data`):** Trả `projectId`, `projectCode`, `projectName`, `isActive`, `canAddMember`, `canManageProject`, `canEditProjectCode`, và danh sách `members[]` (`userId`, `userName`, `fullname`, `departmentName`, `isManager`).
-  - `canManageProject`: `true` nếu `role == "MANAGER"` **và** currentUser là manager active của dự án (`project_members.is_manager = true`, `deleted_at IS NULL`) -> FE hiện nút `編集` / `プロジェクトを終了` / `再開` (`API-18`, `API-19`).
-  - `canAddMember`: **bằng `canManageProject`** -> FE hiện nút `+ メンバー追加` (`API-15`, `API-16`) và nút gỡ thành viên (`API-17`). `MANAGER` không quản lý dự án nhận `false` (chỉ xem).
-  - `canEditProjectCode`: `true` nếu `canManageProject && isActive` **và** dự án chưa có giờ công (`NOT EXISTS daily_log_details WHERE project_id = ? AND deleted_at IS NULL`) -> FE cho sửa ô mã trên `POP-04` chế độ sửa.
+- **Response `200 OK` (`ApiResponse.data`):** Trả `projectId`, `projectCode`, `projectName`, `isActive`, `canAddMember` (`true` nếu `role == "MANAGER"`), và danh sách `members[]` (`userId`, `userName`, `fullname`, `departmentName`, `isManager`).
 - **Lỗi:** `403 FORBIDDEN_ACCESS` (không thuộc dự án), `404 RESOURCE_NOT_FOUND`.
 
 #### `API-14` — Tạo dự án mới (`POST /api/v1/projects`)
@@ -344,78 +330,23 @@
 - **Lỗi:** `400 VALIDATION_ERROR`, `403 FORBIDDEN_ACCESS`, `409 DUPLICATE_PROJECT_CODE`.
 
 #### `API-15` — Tìm kiếm nhân viên để thêm vào dự án (`GET /api/v1/users/selectable`)
-- **Role:** `MANAGER`; khi truyền `excludeProjectId` thì bắt buộc là **manager active của dự án đó** (sai -> `403 FORBIDDEN_ACCESS`).
+- **Role:** `MANAGER`
 - **Query Params:** `excludeProjectId` (`Long`, tùy chọn), `keyword` (`String`, tùy chọn).
 - **Response `200 OK` (`ApiResponse.data`):** `{ "users": [ { "userId", "userName", "fullname", "departmentName" } ] }`.
-- **Lưu ý BE:** Chỉ trả `users.deleted_at IS NULL`, sắp xếp `userName ASC`. `excludeProjectId` loại các thành viên **đang active** của dự án (người từng bị xóa mềm khỏi dự án vẫn được trả về để có thể khôi phục). `keyword` trim, tối đa 100 ký tự, tìm `userName` / `fullname` không phân biệt hoa/thường (BE escape `%`, `_`).
-- **Lỗi:** `400 VALIDATION_ERROR` (`keyword` > 100 ký tự), `403 FORBIDDEN_ACCESS` (không phải `MANAGER`, hoặc không phải manager của `excludeProjectId`), `404 RESOURCE_NOT_FOUND` (`excludeProjectId` không tồn tại hoặc đã xóa mềm).
 
 #### `API-16` — Thêm thành viên vào dự án (`POST /api/v1/projects/{projectId}/members`)
-- **Role:** `MANAGER` **và** là manager active của dự án (`project_members.is_manager = true`, `deleted_at IS NULL`).
+- **Role:** `MANAGER`
 - **Request Body:**
   ```json
   {
     "members": [
       { "userId": 4, "isManager": false },
-      { "userId": 5, "isManager": false }
+      { "userId": 5, "isManager": true }
     ]
   }
   ```
 - **Response `200 OK` (`ApiResponse.data`):** `{ "projectId": 10, "addedCount": 2 }`.
-- **Lưu ý FE (`POP-03`):** gửi **1..N phần tử** theo số người đã chọn (multi-select, tối đa 100), luôn `isManager = false`. Khi nhận `409` / `404`, FE gọi lại `API-15` và tự bỏ khỏi lựa chọn những người không còn thêm được rồi cho người dùng gửi lại.
-- **Lưu ý BE:**
-  - Không phải manager của dự án -> `403 FORBIDDEN_ACCESS`.
-  - `isManager` chỉ nhận `false` hoặc bỏ trống (thành viên thường); `isManager = true` -> `400 VALIDATION_ERROR`. Manager của dự án luôn là người tạo (`API-14`).
-  - Dự án đã kết thúc (`is_active = false`) -> không cho thêm (`400 VALIDATION_ERROR`).
-  - `userId` trùng nhau trong cùng request -> `400 VALIDATION_ERROR`.
-  - All-or-nothing: chỉ cần 1 người đang là thành viên active -> `409 DUPLICATE_PROJECT_MEMBER`, không thêm ai.
-  - Thành viên từng bị xóa mềm -> khôi phục (`deleted_at = NULL`, `is_manager = false`) thay vì `INSERT`.
 - **Lỗi:** `400 VALIDATION_ERROR`, `403 FORBIDDEN_ACCESS`, `404 RESOURCE_NOT_FOUND`, `409 DUPLICATE_PROJECT_MEMBER`.
-
-#### `API-17` — Gỡ thành viên khỏi dự án (`DELETE /api/v1/projects/{projectId}/members/{userId}`)
-- **Role:** `MANAGER` **và** là manager active của dự án (sai -> `403 FORBIDDEN_ACCESS`).
-- **Path Params:** `projectId` (`Long`), `userId` (`Long`).
-- **Xử lý BE:** Xóa mềm bản ghi `project_members` (`deleted_at = NOW()`). Thêm lại qua `API-16` sẽ khôi phục bản ghi.
-- **Ràng buộc:**
-  - Không được gỡ chính mình (`userId == currentUser.userId`) -> `400 VALIDATION_ERROR`.
-  - Không được gỡ thành viên có `is_manager = true` (đảm bảo dự án luôn còn ít nhất 1 manager) -> `400 VALIDATION_ERROR`.
-  - Cho phép gỡ cả khi dự án đã kết thúc (`is_active = false`).
-- **Response `200 OK` (`ApiResponse.data`):** `{ "projectId": 10, "userId": 4 }`.
-- **Lỗi:** `400 VALIDATION_ERROR`, `403 FORBIDDEN_ACCESS`, `404 RESOURCE_NOT_FOUND` (dự án không tồn tại hoặc người này không phải thành viên active).
-
-#### `API-18` — Sửa dự án (`PUT /api/v1/projects/{projectId}`)
-- **Role:** `MANAGER` **và** là manager active của dự án (`project_members.is_manager = true`, `deleted_at IS NULL`). Dùng trên `POP-04` chế độ sửa (mở từ `POP-02`).
-- **Path Param:** `projectId` (`Long`).
-- **Request Body:**
-  ```json
-  {
-    "projectName": "Website Quảng cáo 2027 (Phase 2)",
-    "projectCode": "PRJ-005"
-  }
-  ```
-- **Validation:** `projectName` bắt buộc, trim, <= 75 ký tự; `projectCode` bắt buộc, trim, <= 20 ký tự.
-- **Xử lý BE (`@Transactional`):**
-  - `projectName` luôn sửa được khi dự án đang hoạt động.
-  - `projectCode` chỉ đổi được khi dự án **chưa có giờ công** (`NOT EXISTS daily_log_details WHERE project_id = ? AND deleted_at IS NULL`); so sánh chính xác từng ký tự (đổi `prj-005` -> `PRJ-005` cũng tính là đổi mã). Gửi lại mã cũ thì không kiểm tra điều kiện này.
-  - Mã mới trùng với dự án **khác** trong bảng `projects` (kể cả đã xóa mềm, vì `UNIQUE(project_code)` toàn bảng; không phân biệt hoa/thường) -> `409 DUPLICATE_PROJECT_CODE`.
-- **Response `200 OK` (`ApiResponse.data`):** Trả `projectId`, `projectCode`, `projectName`, `isActive`.
-- **Lỗi:**
-  - `400 VALIDATION_ERROR`: tên/mã rỗng hoặc quá dài (`data` theo field), dự án đã kết thúc (`is_active = false`, phải mở lại trước), đổi mã khi đã có giờ công (`data.projectCode`).
-  - `403 FORBIDDEN_ACCESS`: không phải `MANAGER` hoặc không phải manager active của dự án.
-  - `404 RESOURCE_NOT_FOUND`: dự án không tồn tại hoặc đã xóa mềm.
-  - `409 DUPLICATE_PROJECT_CODE`.
-
-#### `API-19` — Chuyển trạng thái dự án (`PATCH /api/v1/projects/{projectId}/status`)
-- **Role:** `MANAGER` **và** là manager active của dự án (giống `API-18`). Dùng trên `POP-02`.
-- **Path Param:** `projectId` (`Long`).
-- **Request Body:** `{ "isActive": false }` (kết thúc dự án, `稼働中` -> `終了`) hoặc `{ "isActive": true }` (mở lại, `終了` -> `稼働中`). Bắt buộc.
-- **Xử lý BE (`@Transactional`):** `UPDATE projects SET is_active = ?`. Không xóa dữ liệu; thành viên và giờ công giữ nguyên, Man-hours (`API-10`, `API-11`) không bị ảnh hưởng.
-- **Hệ quả khi dự án đã kết thúc:** không thêm thành viên (`API-16`), không sửa dự án (`API-18`), không ghi dòng giờ mới (`API-07`, `API-08` — `BR-16`); vẫn gỡ thành viên được (`API-17`). Mở lại thì mọi thao tác trở lại bình thường.
-- **Response `200 OK` (`ApiResponse.data`):** Trả `projectId`, `projectCode`, `projectName`, `isActive`.
-- **Lỗi:**
-  - `400 VALIDATION_ERROR`: thiếu `isActive`, hoặc `isActive` trùng trạng thái hiện tại (VD: kết thúc dự án đã kết thúc).
-  - `403 FORBIDDEN_ACCESS`: không phải `MANAGER` hoặc không phải manager active của dự án.
-  - `404 RESOURCE_NOT_FOUND`: dự án không tồn tại hoặc đã xóa mềm.
 
 ---
 
@@ -423,14 +354,14 @@
 
 | Error Code | HTTP Status | API phát sinh | Điều kiện kích hoạt (BE) & Xử lý (FE) |
 | :--- | :---: | :--- | :--- |
-| `VALIDATION_ERROR` | `400` | Tất cả `POST`/`PUT`/`GET` có param | Thiếu trường bắt buộc, sai format ngày/tháng/giờ, không chia hết cho 10p, `T <= 0`, số dòng Task `< 1` hoặc `> 20`, Task vượt `30:50` (`1850`p), hoặc `taskId` ngoài phòng ban, hoặc `projectId` không phải dự án user đang tham gia / dự án đã kết thúc (`BR-16`), sửa dự án đã kết thúc hoặc đổi mã dự án đã có giờ công (`API-18`), trạng thái gửi lên trùng trạng thái hiện tại (`API-19`), gửi `isManager = true` khi thêm thành viên (`API-16`). FE hiển thị lỗi theo từng field trong `data`. |
+| `VALIDATION_ERROR` | `400` | Tất cả `POST`/`PUT`/`GET` có param | Thiếu trường bắt buộc, sai format ngày/tháng/giờ, không chia hết cho 10p, `T <= 0`, số dòng Task `< 1` hoặc `> 20`, Task vượt `30:50` (`1850`p), hoặc `taskId` ngoài phòng ban. FE hiển thị lỗi theo từng field trong `data`. |
 | `EFFORT_MISMATCH` | `400` | `API-07`, `API-08` | `SUM(details[].effortMinutes) != T`. FE chặn lưu, hiển thị lỗi tại khu vực tổng thời gian `合計時間`. |
 | `INVALID_CREDENTIALS` | `401` | `API-01` | Sai `userName` / `password` hoặc tài khoản đã bị soft-delete. FE giữ `userName`, xóa trống `password`, hiện thông báo lỗi. |
-| `UNAUTHORIZED` | `401` | `API-02` ~ `API-19` | Thiếu JWT Token, token sai hoặc hết hạn. `axiosClient.ts` tự xóa token và chuyển về `/login` (`SCR-01`). |
-| `FORBIDDEN_ACCESS` | `403` | `API-04, 05, 08, 09~19` | `STAFF` gọi API của `MANAGER`, xem/sửa dữ liệu của user khác, truy cập dự án mình không tham gia, hoặc thêm / gỡ thành viên, sửa, chuyển trạng thái dự án mà mình không phải manager (`API-15` có `excludeProjectId`, `API-16` ~ `API-19`). |
-| `RESOURCE_NOT_FOUND` | `404` | `API-08, 13, 15~19` | Không tìm thấy `dailyId`, `projectId`, `userId` hoặc bản ghi đã bị `deleted_at IS NOT NULL`. |
+| `UNAUTHORIZED` | `401` | `API-02` ~ `API-16` | Thiếu JWT Token, token sai hoặc hết hạn. `axiosClient.ts` tự xóa token và chuyển về `/login` (`SCR-01`). |
+| `FORBIDDEN_ACCESS` | `403` | `API-04, 05, 08, 09~16` | `STAFF` gọi API của `MANAGER`, xem/sửa dữ liệu của user khác, hoặc truy cập dự án mình không tham gia. |
+| `RESOURCE_NOT_FOUND` | `404` | `API-08, 13, 16` | Không tìm thấy `dailyId`, `projectId`, `userId` hoặc bản ghi đã bị `deleted_at IS NOT NULL`. |
 | `DUPLICATE_WORK_DATE` | `409` | `API-07` | Ngày `workDate` đã có bản ghi chấm công active của user này. FE báo lỗi dưới Date Picker `対象日`. |
-| `DUPLICATE_PROJECT_CODE` | `409` | `API-14`, `API-18` | Mã dự án `projectCode` đã tồn tại trong bảng `projects` (kể cả dự án đã xóa mềm; `API-18` loại trừ chính dự án đang sửa). FE báo lỗi dưới ô `プロジェクトコード`. |
+| `DUPLICATE_PROJECT_CODE` | `409` | `API-14` | Mã dự án `projectCode` đã tồn tại trong bảng `projects`. FE báo lỗi dưới ô `プロジェクトコード`. |
 | `DUPLICATE_PROJECT_MEMBER` | `409` | `API-16` | Nhân viên đã tồn tại active trong dự án `projectId`. |
 | `MONTH_LOCKED` | `422` | `API-07`, `API-08` | Thời điểm hiện tại đã quá `23:59:59` ngày `01` tháng `M+1` (`Asia/Ho_Chi_Minh`). FE thông báo tháng đã khóa sổ và vô hiệu hóa thao tác. |
 | `FUTURE_DATE_NOT_ALLOWED` | `422` | `API-07` | `workDate > LocalDate.now()`. FE báo lỗi dưới Date Picker `対象日`. |
