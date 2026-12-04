@@ -307,6 +307,28 @@ function handleEscapeKey(event: KeyboardEvent): void {
   handleClose();
 }
 
+/**
+ * Tooltip họ tên (fullname) khi hover/focus vào account.
+ * Tự vẽ bằng position: fixed (không bị .member-list overflow cắt mất),
+ * thay cho thuộc tính title vốn hiển thị không ổn định trên một số trình duyệt.
+ */
+interface NameTooltip {
+  text: string;
+  top: number;
+  left: number;
+}
+const nameTooltip = ref<NameTooltip | null>(null);
+
+function showNameTooltip(event: Event, fullname: string | null | undefined): void {
+  if (!fullname) return;
+  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  nameTooltip.value = { text: fullname, top: rect.bottom + 6, left: rect.left };
+}
+
+function hideNameTooltip(): void {
+  nameTooltip.value = null;
+}
+
 /** Gọi lại API-13 (VD: sau khi POP-03 thêm thành viên thành công). */
 function reload(): Promise<void> {
   return fetchDetail();
@@ -427,7 +449,7 @@ onBeforeUnmount(() => {
 
           <p v-if="detail.members.length === 0" class="empty-members">メンバーがいません</p>
 
-          <ul v-else class="member-list">
+          <ul v-else class="member-list" @scroll="hideNameTooltip">
             <li v-for="member in detail.members" :key="member.userId" class="member-row">
               <span :class="['member-avatar', avatarTone(member.userId)]" aria-hidden="true">
                 <svg
@@ -444,7 +466,18 @@ onBeforeUnmount(() => {
                   <circle cx="12" cy="7" r="4" />
                 </svg>
               </span>
-              <span class="member-name" :title="member.fullname">{{ member.userName }}</span>
+              <span class="member-name">
+                <span
+                  class="member-name-text"
+                  tabindex="0"
+                  :aria-label="`${member.userName}（${member.fullname}）`"
+                  @mouseenter="showNameTooltip($event, member.fullname)"
+                  @mouseleave="hideNameTooltip"
+                  @focus="showNameTooltip($event, member.fullname)"
+                  @blur="hideNameTooltip"
+                  >{{ member.userName }}</span
+                >
+              </span>
               <span class="role-badge">
                 {{ member.isManager ? 'マネージャー' : 'メンバー' }}
               </span>
@@ -476,6 +509,14 @@ onBeforeUnmount(() => {
               </button>
             </li>
           </ul>
+          <div
+            v-if="nameTooltip"
+            class="name-tooltip"
+            role="tooltip"
+            :style="{ top: `${nameTooltip.top}px`, left: `${nameTooltip.left}px` }"
+          >
+            {{ nameTooltip.text }}
+          </div>
         </template>
       </div>
 
@@ -870,6 +911,34 @@ onBeforeUnmount(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.member-name-text {
+  cursor: default;
+  border-radius: 2px;
+}
+
+.member-name-text:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* Tooltip họ tên: fixed để không bị .member-list (overflow-y: auto) cắt. */
+.name-tooltip {
+  position: fixed;
+  z-index: 200;
+  max-width: 280px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background-color: var(--color-deep-ocean);
+  color: #ffffff;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  box-shadow: 0 2px 8px rgba(18, 40, 75, 0.25);
 }
 
 .role-badge {
