@@ -11,11 +11,23 @@ export const PROJECT_KEYWORD_MAX_LENGTH = 100;
 /** Bộ lọc phạm vi của MANAGER trên SCR-04: `すべて` (all) / `管理中` (managed). */
 export type ProjectScope = 'all' | 'managed';
 
+/** Bộ lọc trạng thái trên SCR-04 (STAFF & MANAGER): `すべて` / `稼働中` / `終了`. */
+export type ProjectStatusFilter = 'all' | 'active' | 'ended';
+
+/** Đổi bộ lọc `状態` sang tham số `isActive` của API-12 (`すべて` = không gửi). */
+export function statusToIsActive(status: ProjectStatusFilter): boolean | undefined {
+  if (status === 'active') return true;
+  if (status === 'ended') return false;
+  return undefined;
+}
+
 export const useProjectStore = defineStore('project', () => {
   /** Từ khóa đã áp dụng (đã trim) — giữ nguyên khi chuyển trang. */
   const keyword = ref<string>('');
   /** Phạm vi đang chọn; mặc định `すべて`. */
   const scope = ref<ProjectScope>('all');
+  /** Trạng thái đang chọn; mặc định `すべて`. Kết hợp AND với keyword và phạm vi. */
+  const status = ref<ProjectStatusFilter>('all');
   const page = ref<number>(1);
   const size = ref<number>(PROJECT_PAGE_SIZE);
 
@@ -59,6 +71,7 @@ export const useProjectStore = defineStore('project', () => {
       const result = await projectApi.getProjects({
         keyword: keyword.value || undefined,
         managedOnly: scope.value === 'managed' || undefined,
+        isActive: statusToIsActive(status.value),
         // SCR-04: dự án mới thêm đứng trước.
         sort: 'NEWEST',
         page: page.value,
@@ -165,11 +178,26 @@ export const useProjectStore = defineStore('project', () => {
     await fetchProjects();
   }
 
-  /** Mở màn hình: luôn bắt đầu lại từ trang 1, không lọc, phạm vi `すべて`. */
+  /**
+   * Đổi bộ lọc `すべて / 稼働中 / 終了`: bỏ card đang chọn từ gợi ý, giữ nguyên keyword và phạm vi,
+   * về trang 1.
+   */
+  async function changeStatus(newStatus: ProjectStatusFilter): Promise<void> {
+    if (newStatus === status.value) {
+      return;
+    }
+    status.value = newStatus;
+    selectedProject.value = null;
+    page.value = 1;
+    await fetchProjects();
+  }
+
+  /** Mở màn hình: luôn bắt đầu lại từ trang 1, không lọc, phạm vi `すべて`, trạng thái `すべて`. */
   async function initialize(): Promise<void> {
     selectedProject.value = null;
     keyword.value = '';
     scope.value = 'all';
+    status.value = 'all';
     page.value = 1;
     listData.value = null;
     await fetchProjects();
@@ -178,6 +206,7 @@ export const useProjectStore = defineStore('project', () => {
   return {
     keyword,
     scope,
+    status,
     page,
     size,
     listData,
@@ -195,6 +224,7 @@ export const useProjectStore = defineStore('project', () => {
     applyProjectUpdate,
     changePage,
     changeScope,
+    changeStatus,
     clearSearch,
     initialize,
   };

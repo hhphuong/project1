@@ -12,6 +12,7 @@ import { useNotification } from '@/composables/useNotification';
 import {
   PROJECT_KEYWORD_MAX_LENGTH,
   type ProjectScope,
+  type ProjectStatusFilter,
   useProjectStore,
 } from '@/stores/projectStore';
 import { ApiClientError } from '@/types/api';
@@ -21,6 +22,7 @@ import type { CreateProjectResponse, EditableProject, ProjectSummary } from '@/t
  * SCR-04: Danh sách Dự án (プロジェクト一覧).
  * STAFF: dự án mình tham gia; MANAGER: toàn bộ dự án + nút `+ 新規プロジェクト`
  * + bộ lọc phạm vi `すべて / 管理中` (chỉ dự án mình là manager).
+ * Cả hai role: bộ lọc trạng thái `すべて / 稼働中 / 終了`. Các bộ lọc kết hợp AND với ô tìm kiếm.
  */
 
 const projectStore = useProjectStore();
@@ -32,6 +34,7 @@ const {
   error,
   keyword,
   scope,
+  status,
   selectedProject,
   isFiltered,
 } = storeToRefs(projectStore);
@@ -40,6 +43,13 @@ const {
 const SCOPE_OPTIONS: { value: ProjectScope; label: string }[] = [
   { value: 'all', label: 'すべて' },
   { value: 'managed', label: '管理中' },
+];
+
+/** Bộ lọc trạng thái (STAFF & MANAGER). */
+const STATUS_OPTIONS: { value: ProjectStatusFilter; label: string }[] = [
+  { value: 'all', label: 'すべて' },
+  { value: 'active', label: '稼働中' },
+  { value: 'ended', label: '終了' },
 ];
 const { notifyError, notifySuccess } = useNotification();
 
@@ -117,6 +127,18 @@ function handleChangeScope(newScope: ProjectScope): void {
   }
   searchInput.value = keyword.value;
   void runSafely(() => projectStore.changeScope(newScope));
+}
+
+/**
+ * Đổi `すべて / 稼働中 / 終了`: bỏ card đang chọn từ gợi ý, ô tìm kiếm quay về từ khóa đang áp dụng,
+ * về trang 1.
+ */
+function handleChangeStatus(newStatus: ProjectStatusFilter): void {
+  if (newStatus === status.value || loading.value) {
+    return;
+  }
+  searchInput.value = keyword.value;
+  void runSafely(() => projectStore.changeStatus(newStatus));
 }
 
 function handleChangePage(newPage: number): void {
@@ -262,13 +284,14 @@ onMounted(() => {
         v-model="searchInput"
         :max-length="PROJECT_KEYWORD_MAX_LENGTH"
         :managed-only="scope === 'managed'"
+        :status="status"
         @search="handleSearch"
         @select="handleSelectSuggestion"
         @clear="handleClearSearch"
       />
 
       <!-- Bộ lọc phạm vi: chỉ MANAGER (canCreateProject); kết hợp AND với ô tìm kiếm -->
-      <div v-if="canCreateProject" class="scope-filter">
+      <div v-if="canCreateProject" class="scope-filter scope-filter--divided">
         <span id="project-scope-label" class="scope-filter__label">表示</span>
         <div class="scope-toggle" role="radiogroup" aria-labelledby="project-scope-label">
           <button
@@ -280,6 +303,25 @@ onMounted(() => {
             :class="['scope-toggle__option', { 'is-active': scope === option.value }]"
             :disabled="loading && scope !== option.value"
             @click="handleChangeScope(option.value)"
+          >
+            {{ option.label }}
+          </button>
+        </div>
+      </div>
+
+      <!-- Bộ lọc trạng thái: STAFF & MANAGER; kết hợp AND với ô tìm kiếm và `表示` -->
+      <div class="scope-filter scope-filter--divided">
+        <span id="project-status-label" class="scope-filter__label">状態</span>
+        <div class="scope-toggle" role="radiogroup" aria-labelledby="project-status-label">
+          <button
+            v-for="option in STATUS_OPTIONS"
+            :key="option.value"
+            type="button"
+            role="radio"
+            :aria-checked="status === option.value"
+            :class="['scope-toggle__option', { 'is-active': status === option.value }]"
+            :disabled="loading && status !== option.value"
+            @click="handleChangeStatus(option.value)"
           >
             {{ option.label }}
           </button>
@@ -387,20 +429,26 @@ onMounted(() => {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 16px;
+  gap: 12px 20px;
   margin-bottom: 24px;
 }
 
-/* Nhãn `表示` + nút chuyển; nhãn cùng kiểu với nhãn `プロジェクト名` của ô tìm kiếm. */
+/* Nhãn `表示` / `状態` + nút chuyển; nhãn cùng kiểu với nhãn `プロジェクト名` của ô tìm kiếm. */
 .scope-filter {
   display: flex;
   align-items: center;
   gap: 10px;
 }
 
+/* Vạch ngăn mảnh giữa các nhóm lọc để tách bạch `表示` và `状態`. */
+.scope-filter--divided {
+  padding-left: 20px;
+  border-left: 1px solid var(--color-ams-border);
+}
+
 .scope-filter__label {
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 14px;
+  font-weight: 700;
   color: var(--color-deep-ocean);
   white-space: nowrap;
 }
@@ -422,9 +470,14 @@ onMounted(() => {
 }
 
 .scope-toggle__option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   height: 100%;
-  min-width: 80px;
-  padding: 0 16px;
+  min-width: 64px;
+  padding: 0 14px;
+  white-space: nowrap;
   border: none;
   border-radius: 6px;
   background: transparent;
