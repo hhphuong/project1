@@ -37,6 +37,8 @@ const formError = ref('');
 const isLocked = ref(false);
 const dailyId = ref<number | null>(null);
 const recordExists = ref(false);
+const showDiscardConfirm = ref(false);
+const initialSnapshot = ref('');
 
 const projects = ref<ProjectSummary[]>([]);
 const tasks = ref<TaskOption[]>([]);
@@ -48,9 +50,42 @@ const form = reactive({
   checkInMinute: '00',
   checkOutHour: '17',
   checkOutMinute: '00',
-  breakMinutes: 60,
+  breakMinutes: 60 as number | string,
   rows: [] as TaskRow[],
 });
+
+function serializeFormState(): string {
+  return JSON.stringify({
+    checkInHour: form.checkInHour,
+    checkInMinute: form.checkInMinute,
+    checkOutHour: form.checkOutHour,
+    checkOutMinute: form.checkOutMinute,
+    breakMinutes: form.breakMinutes,
+    rows: form.rows.map((r) => ({
+      projectId: r.projectId,
+      taskId: r.taskId,
+      hours: r.hours,
+      minutes: r.minutes,
+    })),
+  });
+}
+
+const isDirty = computed(
+  () =>
+    !isLocked.value &&
+    initialSnapshot.value !== '' &&
+    serializeFormState() !== initialSnapshot.value,
+);
+
+watch(
+  form,
+  () => {
+    if (formError.value) {
+      formError.value = '';
+    }
+  },
+  { deep: true },
+);
 
 const workDate = computed(() => String(route.params.workDate || ''));
 const userDisplayName = computed(() => authStore.user?.fullname || authStore.user?.userName || '');
@@ -62,8 +97,8 @@ const formattedHeaderTitle = computed(() => {
 function createEmptyRow(): TaskRow {
   return {
     uid: nextRowUid++,
-    projectId: projects.value[0]?.projectId ?? '',
-    taskId: tasks.value[0]?.taskId ?? '',
+    projectId: '',
+    taskId: '',
     hours: 0,
     minutes: 0,
   };
@@ -112,6 +147,7 @@ async function loadScreenData() {
     } else {
       form.rows = [createEmptyRow()];
     }
+    initialSnapshot.value = serializeFormState();
   } catch (err) {
     if (err instanceof ApiClientError && err.errorCode === 'FORBIDDEN_ACCESS') {
       pageError.value = 'この勤怠データを閲覧する権限がありません。';
@@ -159,6 +195,20 @@ function removeRow(uid: number) {
   form.rows = form.rows.filter((r) => r.uid !== uid);
 }
 
+function requestGoBack() {
+  if (submitting.value) return;
+  if (isDirty.value) {
+    showDiscardConfirm.value = true;
+    return;
+  }
+  router.push('/daily-logs');
+}
+
+function confirmDiscard() {
+  showDiscardConfirm.value = false;
+  router.push('/daily-logs');
+}
+
 function goBackToList() {
   router.push('/daily-logs');
 }
@@ -170,8 +220,15 @@ function validateBeforeSubmit(): string | null {
   if (!dailyId.value) {
     return '更新対象の勤怠データがありません。';
   }
-  if (form.breakMinutes < 0 || form.breakMinutes % 10 !== 0) {
+  if (form.breakMinutes === '' || form.breakMinutes === null || Number.isNaN(Number(form.breakMinutes))) {
+    return '休憩時間を入力してください。';
+  }
+  const breakVal = Number(form.breakMinutes);
+  if (breakVal < 0 || breakVal % 10 !== 0) {
     return '休憩時間は0以上かつ10分単位で入力してください。';
+  }
+  if (breakVal >= shift.value.shiftMinutes) {
+    return '休憩時間は勤務時間より短く入力してください。';
   }
   if (shift.value.actualMinutes <= 0) {
     return '実労働時間は0より大きくなるように入力してください。';
@@ -179,14 +236,20 @@ function validateBeforeSubmit(): string | null {
   if (form.rows.length < 1 || form.rows.length > 20) {
     return '作業詳細は1件以上20件以下で入力してください。';
   }
+  const hasAnyFilledRow = form.rows.some(
+    (r) => r.projectId !== '' || r.taskId !== '' || r.hours > 0 || r.minutes > 0,
+  );
+  if (!hasAnyFilledRow) {
+    return '作業詳細を1件以上入力してください。';
+  }
   for (let i = 0; i < form.rows.length; i++) {
     const row = form.rows[i];
     const effort = row.hours * 60 + row.minutes;
     if (!row.projectId || !row.taskId) {
       return `${i + 1}行目のプロジェクトと作業を選択してください。`;
     }
-    if (effort <= 0 || effort > 1850 || effort % 10 !== 0) {
-      return `${i + 1}行目の作業時間は0:10〜30:50（10分単位）で入力してください。`;
+    if (effort <= 0 || effort > 1440 || effort % 10 !== 0) {
+      return `${i + 1}行目の作業時間は0:10〜24:00（10分単位）で入力してください。`;
     }
   }
   if (totalTaskMinutes.value !== shift.value.actualMinutes) {
@@ -234,16 +297,16 @@ async function handleSubmit() {
           formError.value = '入力内容に誤りがあります。各項目を確認してください。';
           break;
         case 'FORBIDDEN_ACCESS':
-          formError.value = '他の社員の勤怠データは修正できません。';
+          notifyError('他の社員の勤怠データは修正できません。');
           break;
         case 'RESOURCE_NOT_FOUND':
-          formError.value = '対象の勤怠データが見つかりません。';
+          notifyError('対象の勤怠データが見つかりません。');
           break;
         case 'UNAUTHORIZED':
-          formError.value = 'ログインの有効期限が切れました。再度ログインしてください。';
+          notifyError('ログインの有効期限が切れました。再度ログインしてください。');
           break;
         default:
-          formError.value = '更新に失敗しました。時間をおいて再度お試しください。';
+          notifyError('更新に失敗しました。時間をおいて再度お試しください。');
       }
     } else {
       notifyError('更新に失敗しました。時間をおいて再度お試しください。');
@@ -257,7 +320,7 @@ async function handleSubmit() {
 <template>
   <section class="scr03-page">
     <div class="top-nav-row">
-      <button type="button" class="back-btn" aria-label="勤怠一覧に戻る" @click="goBackToList">
+      <button type="button" class="back-btn" aria-label="勤怠一覧に戻る" @click="requestGoBack">
         &larr;
       </button>
       <div class="page-heading">
@@ -282,7 +345,6 @@ async function handleSubmit() {
       <div v-if="isLocked" class="alert-warning">
         この月は締め切り済みのため閲覧のみ可能です（修正できません）。
       </div>
-      <div v-if="formError" class="alert-error">{{ formError }}</div>
 
       <!-- 勤怠情報 -->
       <div class="card section-card">
@@ -316,19 +378,19 @@ async function handleSubmit() {
           </div>
 
           <div class="time-field">
-            <label class="sub-label">休憩時間</label>
+            <label class="sub-label">休憩時間<span class="required-mark">*</span></label>
             <div class="break-input-group">
               <input
                 v-model.number="form.breakMinutes"
                 type="number"
                 min="0"
+                max="1430"
                 step="10"
                 class="break-input"
-                :disabled="isLocked || submitting || shift.autoZeroBreak"
+                :disabled="isLocked || submitting"
               />
               <span class="unit-text">分</span>
             </div>
-            <span v-if="shift.autoZeroBreak" class="hint-text">昼休憩外のため自動0分</span>
           </div>
         </div>
 
@@ -346,7 +408,10 @@ async function handleSubmit() {
 
       <!-- 作業詳細 (KHÔNG có phân trang) -->
       <div class="card section-card">
-        <h2 class="section-title">作業詳細</h2>
+        <div class="section-title-row">
+          <h2 class="section-title">作業詳細</h2>
+          <span class="section-note">※ 1件以上・最大20件まで入力してください</span>
+        </div>
 
         <div class="task-table-wrapper">
           <table class="task-table">
@@ -366,6 +431,7 @@ async function handleSubmit() {
                   <select
                     v-model="row.projectId"
                     class="select-input full-width"
+                    :class="{ 'is-placeholder': row.projectId === '' }"
                     :disabled="isLocked || submitting"
                   >
                     <option value="" disabled>選択してください</option>
@@ -378,6 +444,7 @@ async function handleSubmit() {
                   <select
                     v-model="row.taskId"
                     class="select-input full-width"
+                    :class="{ 'is-placeholder': row.taskId === '' }"
                     :disabled="isLocked || submitting"
                   >
                     <option value="" disabled>選択してください</option>
@@ -390,6 +457,7 @@ async function handleSubmit() {
                   <select
                     v-model.number="row.hours"
                     class="select-input"
+                    :class="{ 'is-placeholder': row.hours === 0 }"
                     :disabled="isLocked || submitting"
                   >
                     <option v-for="h in TASK_HOUR_OPTIONS" :key="h" :value="h">{{ h }}</option>
@@ -399,6 +467,7 @@ async function handleSubmit() {
                   <select
                     v-model.number="row.minutes"
                     class="select-input"
+                    :class="{ 'is-placeholder': row.minutes === 0 }"
                     :disabled="isLocked || submitting"
                   >
                     <option v-for="m in MINUTE_STEP_10_OPTIONS" :key="m" :value="m">{{ m }}</option>
@@ -439,8 +508,10 @@ async function handleSubmit() {
         </div>
       </div>
 
+      <div v-if="formError" class="alert-error" role="alert">{{ formError }}</div>
+
       <div class="page-actions">
-        <button type="button" class="btn-cancel" :disabled="submitting" @click="goBackToList">
+        <button type="button" class="btn-cancel" :disabled="submitting" @click="requestGoBack">
           キャンセル
         </button>
         <button
@@ -453,6 +524,30 @@ async function handleSubmit() {
         </button>
       </div>
     </template>
+
+    <!-- 変更破棄確認モーダル -->
+    <Teleport to="body">
+      <div
+        v-if="showDiscardConfirm"
+        class="confirm-backdrop"
+        @click.self="showDiscardConfirm = false"
+      >
+        <div class="confirm-dialog" role="alertdialog" aria-modal="true">
+          <h3 class="confirm-title">入力内容の破棄</h3>
+          <p class="confirm-message">
+            変更した内容が保存されていません。画面を閉じてもよろしいですか？
+          </p>
+          <div class="confirm-actions">
+            <button type="button" class="btn-cancel" @click="showDiscardConfirm = false">
+              入力を続ける
+            </button>
+            <button type="button" class="btn-danger" @click="confirmDiscard">
+              破棄して閉じる
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </section>
 </template>
 
@@ -539,6 +634,24 @@ async function handleSubmit() {
   padding: 22px 24px;
 }
 
+.section-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.section-title-row .section-title {
+  margin: 0;
+}
+
+.section-note {
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+}
+
 .section-title {
   margin: 0 0 16px;
   font-size: 1rem;
@@ -585,16 +698,36 @@ async function handleSubmit() {
 }
 
 .select-input {
-  padding: 8px 12px;
-  border: 1px solid var(--color-ams-border);
+  appearance: none;
+  -webkit-appearance: none;
+  padding: 8px 30px 8px 12px;
+  border: 1px solid #94a3b8;
   border-radius: var(--radius-sm);
-  background: var(--color-surface);
+  background-color: var(--color-surface);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 20 20' fill='none' stroke='%230f172a' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7.5L10 12.5L15 7.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+  background-size: 14px 14px;
   font-size: 0.92rem;
   color: var(--color-text);
+  cursor: pointer;
+}
+
+.select-input:focus {
+  outline: none;
+  border-color: var(--color-brand-primary);
 }
 
 .select-input.full-width {
   width: 100%;
+}
+
+.select-input.is-placeholder {
+  color: var(--color-disabled);
+}
+
+.select-input option {
+  color: var(--color-text);
 }
 
 .break-input-group {
@@ -604,12 +737,20 @@ async function handleSubmit() {
 }
 
 .break-input {
-  width: 84px;
-  padding: 8px 10px;
-  border: 1px solid var(--color-ams-border);
+  width: 88px;
+  padding: 8px 6px 8px 10px;
+  border: 1px solid #94a3b8;
   border-radius: var(--radius-sm);
   font-size: 0.92rem;
   text-align: center;
+  color: var(--color-text);
+}
+
+.break-input::-webkit-inner-spin-button,
+.break-input::-webkit-outer-spin-button {
+  opacity: 1;
+  cursor: pointer;
+  filter: contrast(1.8);
 }
 
 .unit-text {
@@ -818,5 +959,59 @@ async function handleSubmit() {
 .btn-cancel:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+.confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: rgba(15, 23, 42, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.confirm-dialog {
+  width: 100%;
+  max-width: 420px;
+  background: var(--color-surface);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  padding: 22px 24px;
+}
+
+.confirm-title {
+  margin: 0 0 10px;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--color-deep-ocean);
+}
+
+.confirm-message {
+  margin: 0 0 20px;
+  font-size: 0.9rem;
+  color: var(--color-ams-text);
+  line-height: 1.6;
+}
+
+.confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.btn-danger {
+  padding: 9px 18px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--color-danger);
+  color: #ffffff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-danger:hover {
+  background: var(--color-danger-hover);
 }
 </style>

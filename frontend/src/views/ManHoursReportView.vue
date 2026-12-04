@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { reportApi } from '@/api/reportApi';
+import MonthPickerPopover from '@/components/attendance/MonthPickerPopover.vue';
 import BasePagination from '@/components/common/BasePagination.vue';
 import CsvExportConfirmModal from '@/components/report/CsvExportConfirmModal.vue';
 import ReportFilterSelect, {
@@ -58,7 +59,15 @@ function getCurrentYearMonth(): string {
   return `${y}-${m}`;
 }
 
-const selectedMonth = ref<string>(getCurrentYearMonth());
+function getMinYearMonth(baseCurrentMonth: string): string {
+  const [yearStr, monthStr] = baseCurrentMonth.split('-');
+  return `${Number(yearStr) - 5}-${monthStr}`;
+}
+
+const maxMonth = getCurrentYearMonth();
+const minMonth = getMinYearMonth(maxMonth);
+
+const selectedMonth = ref<string>(maxMonth);
 const selectedDepartmentId = ref<number | null>(null);
 const selectedUserId = ref<number | null>(null);
 const activeMode = ref<ManHoursMode>('PROJECT_TASK');
@@ -104,18 +113,6 @@ const accountOptions = computed<SelectOptionItem[]>(() => [
     subLabel: u.fullname,
   })),
 ]);
-
-const monthOptions = computed(() => {
-  const now = new Date();
-  const list: { value: string; label: string }[] = [];
-  for (let offset = -24; offset <= 1; offset++) {
-    const dt = new Date(now.getFullYear(), now.getMonth() + offset, 1);
-    const y = dt.getFullYear();
-    const m = String(dt.getMonth() + 1).padStart(2, '0');
-    list.push({ value: `${y}-${m}`, label: `${y}年${m}月` });
-  }
-  return list.reverse();
-});
 
 async function loadFilters() {
   loadingFilters.value = true;
@@ -173,7 +170,8 @@ async function fetchManHours() {
   }
 }
 
-function handleMonthChange() {
+function handleMonthChange(nextMonth: string) {
+  selectedMonth.value = nextMonth;
   page.value = 1;
   fetchManHours();
 }
@@ -237,18 +235,14 @@ onMounted(async () => {
       <!-- Filter Bar (11.1, 11.2, 11.3, 11.4 - Auto-refresh, no 表示 button) -->
       <div class="filter-bar">
         <div class="filter-item">
-          <label class="filter-label" for="manhours-month">対象年月：</label>
-          <select
-            id="manhours-month"
-            v-model="selectedMonth"
-            class="month-select"
+          <span class="filter-label">対象年月：</span>
+          <MonthPickerPopover
+            :model-value="selectedMonth"
+            :min-month="minMonth"
+            :max-month="maxMonth"
             :disabled="loadingTable"
-            @change="handleMonthChange"
-          >
-            <option v-for="m in monthOptions" :key="m.value" :value="m.value">
-              {{ m.label }}
-            </option>
-          </select>
+            @update:model-value="handleMonthChange"
+          />
         </div>
 
         <div class="filter-item">

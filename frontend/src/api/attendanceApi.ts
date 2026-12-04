@@ -30,6 +30,13 @@ export const attendanceApi = {
     return data.data;
   },
 
+  async getDailyLogDetail(
+    workDate: string,
+    userId?: number,
+  ): Promise<DailyLogDetailResponse> {
+    return this.getDailyLogByWorkDate(workDate, userId);
+  },
+
   async createDailyLog(payload: CreateDailyLogPayload): Promise<DailyLogSaveResponse> {
     const { data } = await axiosClient.post<ApiResponse<DailyLogSaveResponse>>(
       '/daily-logs',

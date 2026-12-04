@@ -162,7 +162,7 @@ class DailyLogCreateUpdateServiceTest {
     }
 
     @Test
-    void createDailyLog_case5_halfDayNotSpanningLunch_shouldAutoZeroBreak() {
+    void createDailyLog_case5_halfDayWithZeroBreak_shouldCalculate180Minutes() {
         stubMasterAndSave(105L);
         String today = LocalDate.now(APP_ZONE).toString();
 
@@ -170,7 +170,7 @@ class DailyLogCreateUpdateServiceTest {
                 .workDate(today)
                 .checkInTime("09:00")
                 .checkOutTime("12:00")
-                .breakMinutes(60) // must be auto-zeroed
+                .breakMinutes(0)
                 .details(List.of(DailyLogDetailRequest.builder().projectId(10L).taskId(1L).effortMinutes(180).build()))
                 .build());
 

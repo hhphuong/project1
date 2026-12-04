@@ -170,15 +170,7 @@ const activeHolidayInfo = computed(() => {
 });
 
 function getTooltipText(cell: CalendarCell): string {
-  const parts: string[] = [];
-  if (cell.holidayName) {
-    const label = cell.holidayType === 'COMPANY' ? '会社休日' : '祝日';
-    parts.push(`${cell.holidayName}（${label}）`);
-  }
-  if (cell.disabledReason) {
-    parts.push(cell.disabledReason);
-  }
-  return parts.join(' / ');
+  return cell.holidayName ?? '';
 }
 
 function togglePopup() {
@@ -247,7 +239,7 @@ onBeforeUnmount(() => {
     <button
       type="button"
       class="date-input-trigger"
-      :class="{ open: isOpen, disabled }"
+      :class="{ open: isOpen, disabled, 'is-placeholder': !modelValue }"
       :disabled="disabled"
       @click="togglePopup"
     >
@@ -324,13 +316,6 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <div v-if="activeHolidayInfo" class="holiday-info-bar" :class="activeHolidayInfo.type.toLowerCase()">
-        <span class="holiday-info-badge">{{ activeHolidayInfo.badge }}</span>
-        <span class="holiday-info-text">
-          {{ activeHolidayInfo.dateLabel }} {{ activeHolidayInfo.name }}
-        </span>
-      </div>
-
       <div class="calendar-footer">
         <div class="legend-group">
           <span class="legend"><span class="legend-dot sat"></span>土曜</span>
@@ -376,6 +361,11 @@ onBeforeUnmount(() => {
   background: #f1f5f9;
   color: var(--color-disabled);
   cursor: not-allowed;
+}
+
+.date-input-trigger.is-placeholder {
+  color: var(--color-disabled);
+  font-weight: 500;
 }
 
 .calendar-icon {
@@ -550,10 +540,6 @@ onBeforeUnmount(() => {
 .day-cell.disabled {
   opacity: 0.42;
   cursor: not-allowed;
-}
-
-.day-cell.registered {
-  text-decoration: line-through;
 }
 
 /* Instant hover tooltip */
