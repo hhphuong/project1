@@ -29,25 +29,25 @@ const TABS: TabDefinition[] = [
   {
     mode: 'PROJECT_TASK',
     label: 'プロジェクト・作業',
-    col1: 'プロジェクト',
+    col1: 'プロジェクトコード',
     col2: 'プロジェクト名',
-    col3: '作業',
+    col3: '作業コード',
     col4: '作業名',
   },
   {
     mode: 'DEPARTMENT_TASK',
     label: '部門・作業',
-    col1: '部門',
+    col1: '部門コード',
     col2: '部門名',
-    col3: '作業',
+    col3: '作業コード',
     col4: '作業名',
   },
   {
     mode: 'DEPARTMENT_PROJECT',
     label: '部門・プロジェクト',
-    col1: '部門',
+    col1: '部門コード',
     col2: '部門名',
-    col3: 'プロジェクト',
+    col3: 'プロジェクトコード',
     col4: 'プロジェクト名',
   },
 ];
@@ -287,19 +287,26 @@ onMounted(async () => {
           </button>
         </div>
 
-        <button type="button" class="csv-export-btn" @click="handleExportCsv">
-          <svg
-            class="csv-icon"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-          >
-            <path d="M12 3v12m0 0l-4-4m4 4l4-4" stroke-linecap="round" stroke-linejoin="round" />
-            <path d="M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" stroke-linecap="round" />
-          </svg>
-          <span>CSV出力</span>
-        </button>
+        <div class="toolbar-right">
+          <div class="summary-total-pill" aria-label="合計時間">
+            <span class="summary-total-pill__label">合計時間</span>
+            <strong class="summary-total-pill__value">{{ grandTotalFormatted }}</strong>
+          </div>
+
+          <button type="button" class="csv-export-btn" @click="handleExportCsv">
+            <svg
+              class="csv-icon"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+            >
+              <path d="M12 3v12m0 0l-4-4m4 4l4-4" stroke-linecap="round" stroke-linejoin="round" />
+              <path d="M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" stroke-linecap="round" />
+            </svg>
+            <span>CSV出力</span>
+          </button>
+        </div>
       </div>
 
       <div v-if="errorMessage" class="alert-error">{{ errorMessage }}</div>
@@ -308,11 +315,6 @@ onMounted(async () => {
       <div class="table-container">
         <table class="report-table">
           <thead>
-            <!-- Fixed Grand Total Row above column headers -->
-            <tr class="grand-total-row">
-              <th colspan="4" class="grand-total-label">合計</th>
-              <th class="grand-total-value">{{ grandTotalFormatted }}</th>
-            </tr>
             <tr class="column-header-row">
               <th class="col-code">{{ currentTab.col1 }}</th>
               <th class="col-name">{{ currentTab.col2 }}</th>
@@ -454,6 +456,37 @@ onMounted(async () => {
   color: #ffffff;
 }
 
+.toolbar-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.summary-total-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 14px;
+  border-radius: var(--radius-sm);
+  background: #eef5fc;
+  border: 1px solid #b8d8f2;
+  color: var(--color-deep-ocean);
+}
+
+.summary-total-pill__label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--color-ams-text);
+}
+
+.summary-total-pill__value {
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--color-brand-primary);
+  font-variant-numeric: tabular-nums;
+}
+
 .csv-export-btn {
   display: inline-flex;
   align-items: center;
@@ -500,31 +533,11 @@ onMounted(async () => {
   min-width: 640px;
 }
 
-.grand-total-row th {
-  background: #eef5fc;
-  color: var(--color-deep-ocean);
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--color-ams-border);
-  font-size: 0.9rem;
-  font-weight: 700;
-}
-
-.grand-total-label {
-  text-align: right;
-  padding-right: 20px !important;
-}
-
-.grand-total-value {
-  text-align: right;
-  font-size: 0.98rem !important;
-  font-variant-numeric: tabular-nums;
-}
-
 .column-header-row th {
-  background: #e6f0fa;
-  color: var(--color-deep-ocean);
-  padding: 11px 16px;
-  font-size: 0.82rem;
+  background: var(--color-table-header);
+  color: var(--color-text);
+  padding: 12px 16px;
+  font-size: 0.85rem;
   font-weight: 700;
   text-align: left;
   border-bottom: 1px solid var(--color-ams-border);
