@@ -25,6 +25,7 @@ public class CreateDailyLogRequest {
     @NotBlank(message = "checkOutTime is required")
     private String checkOutTime;
 
+    @NotNull(message = "breakMinutes is required")
     private Integer breakMinutes;
 
     @NotNull(message = "details is required")

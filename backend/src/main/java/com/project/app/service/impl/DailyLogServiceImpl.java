@@ -64,7 +64,7 @@ public class DailyLogServiceImpl implements DailyLogService {
             DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss");
 
     private static final int REGULAR_DAILY_LIMIT_MINUTES = 480;
-    private static final int MAX_TASK_EFFORT_MINUTES = 1850;
+    private static final int MAX_TASK_EFFORT_MINUTES = 1440;
     private static final int MAX_DETAIL_ROWS = 20;
     private static final int LUNCH_START_MINUTES = 12 * 60;
     private static final int LUNCH_END_MINUTES = 13 * 60;
@@ -365,23 +365,18 @@ public class DailyLogServiceImpl implements DailyLogService {
         LocalTime checkInLocal = parseStep10Time(checkInStr, "checkInTime");
         LocalTime checkOutLocal = parseStep10Time(checkOutStr, "checkOutTime");
 
-        int rawBreak = (breakMinutesInput == null) ? 0 : breakMinutesInput;
-        if (rawBreak < 0 || rawBreak % 10 != 0) {
+        if (breakMinutesInput == null || breakMinutesInput < 0 || breakMinutesInput % 10 != 0) {
             throw new BusinessException(
                     HttpStatus.BAD_REQUEST,
                     ErrorCode.VALIDATION_ERROR,
-                    "breakMinutes must be >= 0 and a multiple of 10");
+                    "breakMinutes is required, must be >= 0 and a multiple of 10");
         }
+        int effectiveBreak = breakMinutesInput;
 
         int checkInMinutes = checkInLocal.getHour() * 60 + checkInLocal.getMinute();
         int checkOutMinutes = checkOutLocal.getHour() * 60 + checkOutLocal.getMinute();
-        boolean isOvernight = checkOutMinutes < checkInMinutes;
+        boolean isOvernight = checkOutMinutes <= checkInMinutes;
         int adjustedCheckOutMinutes = isOvernight ? checkOutMinutes + MINUTES_PER_DAY : checkOutMinutes;
-
-        int effectiveBreak = rawBreak;
-        if (!isOvernight && (checkOutMinutes <= LUNCH_START_MINUTES || checkInMinutes >= LUNCH_END_MINUTES)) {
-            effectiveBreak = 0;
-        }
 
         int actualMinutes = adjustedCheckOutMinutes - checkInMinutes - effectiveBreak;
         if (actualMinutes <= 0) {
@@ -437,7 +432,7 @@ public class DailyLogServiceImpl implements DailyLogService {
                 throw new BusinessException(
                         HttpStatus.BAD_REQUEST,
                         ErrorCode.VALIDATION_ERROR,
-                        "effortMinutes must be between 0 and 1850 and a multiple of 10");
+                        "effortMinutes must be between 0 and 1440 and a multiple of 10");
             }
             totalEffort += effort;
         }

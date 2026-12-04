@@ -1,17 +1,17 @@
 export const HOUR_OPTIONS_24 = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
-export const TASK_HOUR_OPTIONS = Array.from({ length: 31 }, (_, i) => i);
+export const TASK_HOUR_OPTIONS = Array.from({ length: 25 }, (_, i) => i);
 export const MINUTE_STEP_10_OPTIONS = [0, 10, 20, 30, 40, 50];
 export const MINUTE_STEP_10_STRINGS = ['00', '10', '20', '30', '40', '50'];
 
 const JP_WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
 
 export interface ShiftCalculation {
+  shiftMinutes: number;
   effectiveBreakMinutes: number;
   actualMinutes: number;
   regularMinutes: number;
   overtimeMinutes: number;
   isOvernight: boolean;
-  autoZeroBreak: boolean;
 }
 
 export function calculateShift(
@@ -19,29 +19,32 @@ export function calculateShift(
   checkInMinute: string,
   checkOutHour: string,
   checkOutMinute: string,
-  breakMinutes: number,
+  breakMinutes: number | string | null,
 ): ShiftCalculation {
   const inMin = Number(checkInHour) * 60 + Number(checkInMinute);
   const outMin = Number(checkOutHour) * 60 + Number(checkOutMinute);
-  const isOvernight = outMin < inMin;
+  const isOvernight = outMin <= inMin;
   const adjustedOutMin = isOvernight ? outMin + 1440 : outMin;
+  const shiftMinutes = adjustedOutMin - inMin;
 
-  const autoZeroBreak = !isOvernight && (outMin <= 12 * 60 || inMin >= 13 * 60);
-  const safeBreak = Number.isFinite(breakMinutes) ? Math.max(0, breakMinutes) : 0;
-  const effectiveBreakMinutes = autoZeroBreak ? 0 : safeBreak;
+  const parsedBreak =
+    breakMinutes === '' || breakMinutes === null || breakMinutes === undefined
+      ? NaN
+      : Number(breakMinutes);
+  const effectiveBreakMinutes = Number.isFinite(parsedBreak) ? Math.max(0, parsedBreak) : 0;
 
-  const rawActual = adjustedOutMin - inMin - effectiveBreakMinutes;
+  const rawActual = shiftMinutes - effectiveBreakMinutes;
   const actualMinutes = Math.max(0, rawActual);
   const regularMinutes = Math.min(actualMinutes, 480);
   const overtimeMinutes = Math.max(actualMinutes - 480, 0);
 
   return {
+    shiftMinutes,
     effectiveBreakMinutes,
     actualMinutes,
     regularMinutes,
     overtimeMinutes,
     isOvernight,
-    autoZeroBreak,
   };
 }
 
