@@ -9,14 +9,20 @@ import BaseButton from '@/components/common/BaseButton.vue';
 import BasePagination from '@/components/common/BasePagination.vue';
 import { useCurrentUser } from '@/composables/useCurrentUser';
 import { useNotification } from '@/composables/useNotification';
+import { useAuthStore } from '@/stores/authStore';
 import { useManagerAttendanceStore } from '@/stores/managerAttendanceStore';
 import { ApiClientError } from '@/types/api';
 import type { DailyLogItem, DayOfWeekCode } from '@/types/attendance';
 
 const router = useRouter();
-const { currentUser } = useCurrentUser();
+const authStore = useAuthStore();
+const { getCurrentUser } = useCurrentUser();
 const { notifyError } = useNotification();
 const store = useManagerAttendanceStore();
+
+function getLoggedInUserId(): number {
+  return authStore.user?.userId ?? getCurrentUser().userId;
+}
 
 const {
   employees,
@@ -114,7 +120,10 @@ async function handleApiError(err: unknown): Promise<void> {
     if (err.status === 404 || err.errorCode === 'RESOURCE_NOT_FOUND') {
       notifyError('対象の社員が見つかりませんでした。社員一覧を再読み込みします。');
       try {
-        await store.fetchFilters();
+        await store.fetchFilters(getLoggedInUserId());
+        if (selectedUserId.value !== null) {
+          await store.fetchAttendance();
+        }
       } catch {
         // Keep current screen state if filter reload also fails
       }
@@ -177,7 +186,7 @@ function closeDetailModal(): void {
 
 onMounted(async () => {
   try {
-    await store.initialize(currentUser.value.userId);
+    await store.initialize(getLoggedInUserId());
   } catch (err) {
     await handleApiError(err);
   }
@@ -200,7 +209,7 @@ onMounted(async () => {
       <div class="filter-right">
         <BaseButton
           variant="secondary"
-          :disabled="isLoading || !canShiftPrev"
+          :disabled="isLoading || selectedUserId === null || !canShiftPrev"
           @click="handleShiftMonth(-1)"
         >
           &lt; 前月
@@ -210,13 +219,13 @@ onMounted(async () => {
           :model-value="selectedMonth"
           :min-month="minMonth"
           :max-month="maxMonth"
-          :disabled="isLoading"
+          :disabled="isLoading || selectedUserId === null"
           @update:model-value="handleChangeMonth"
         />
 
         <BaseButton
           variant="secondary"
-          :disabled="isLoading || !canShiftNext"
+          :disabled="isLoading || selectedUserId === null || !canShiftNext"
           @click="handleShiftMonth(1)"
         >
           次月 &gt;

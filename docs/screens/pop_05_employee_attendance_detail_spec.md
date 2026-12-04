@@ -15,7 +15,7 @@
 | **Kích hoạt mở Popup** | Manager bấm nút **`詳細`** (hoặc click vào dòng ngày đã chấm công) trên bảng `SCR-05` |
 | **Vai trò được phép** | **`MANAGER`** xem được mọi nhân viên (`userId` bất kỳ); **`STAFF`** chỉ xem được chính mình (`userId == currentUser.userId`), truyền `userId` khác → `403 FORBIDDEN_ACCESS` |
 | **API liên quan** | `API-05` mở rộng: `GET /api/v1/daily-logs/{workDate}?userId={selectedUserId}` |
-| **Chế độ thao tác** | **Read-only 100%** (thuần xem, mọi ô input/dropdown đều `disabled`, không có nút Lưu/Xóa) |
+| **Chế độ thao tác** | **Read-only 100%** (thuần xem, mọi ô dùng `<input type="text" disabled>` không có mũi tên dropdown, không có nút Lưu/Xóa) |
 | **Phạm vi ngoài task** | Không triển khai tạo/sửa (`API-07`, `API-08`, `POP-01`, `SCR-03`), không sửa logic phân trang hay bộ lọc của `SCR-05` |
 
 ---
@@ -23,7 +23,7 @@
 ## 2. Quy tắc Cốt lõi (Chống hiểu nhầm cho AI)
 
 1. **Chế độ Read-only 100% dạng Form khóa (`disabled`):**
-   - Giữ nguyên bố cục form giống thiết kế (`出勤時間`, `退勤時間`, `休憩時間`, bảng `作業詳細`), nhưng **tất cả các ô select/input đều ở trạng thái `disabled`** (không cho chỉnh sửa, không mở dropdown chọn lại).
+   - Giữ nguyên bố cục form giống thiết kế (`出勤時間`, `退勤時間`, `休憩時間`, bảng `作業詳細`), nhưng **tất cả các ô đều hiển thị bằng `<input type="text" disabled>`** (không dùng `<select>`, không hiển thị mũi tên dropdown `▼` để phản ánh đúng chế độ chỉ xem, không cho chỉnh sửa).
    - **Không hiển thị** nút Lưu (`登録` / `保存`), không hiển thị nút Thêm dòng (`+ 行を追加`), và **bỏ hoàn toàn cột `操作` / nút `×` xóa dòng** trong bảng `作業詳細` (cũng bỏ cột rỗng thừa bên phải).
 2. **Đóng Modal:**
    - Có nút **`×`** ở góc trên bên phải header của modal (kèm `aria-label="閉じる"` và `title="閉じる"`).
@@ -37,7 +37,7 @@
      - `actualMinutes = regularMinutes + overtimeMinutes`
 4. **Định dạng giờ hiển thị trên `POP-05`:**
    - 2 chỉ số lớn (**`所定内勤務時間`**, **`残業時間`**), cột **`合計`** của từng dòng task, và tổng **`合計時間`** cuối bảng `作業詳細`: hiển thị theo định dạng **`H:mm`** (không đệm số `0` ở hàng giờ, VD: `8:00`, `1:20`, `5:00`, `0:00`).
-   - Các ô select giờ/phút ở `出勤時間` / `退勤時間`: giữ 2 chữ số (`08` : `10`, `18` : `30`).
+   - Các ô giờ/phút ở `出勤時間` / `退勤時間`: hiển thị bằng `<input type="text" disabled>` giữ 2 chữ số (`08` : `10`, `18` : `30`), không có mũi tên dropdown.
    - Ô `休憩時間`: hiển thị số nguyên phút (`60`) kèm đơn vị `分`.
    - Ô `時間` và `分` trong bảng `作業詳細`: tách từ `effortMinutes` (`hours = Math.floor(effortMinutes / 60)`, `minutes = effortMinutes % 60`, VD: `300` phút → `時間: 5`, `分: 0`, `合計: 5:00`).
 5. **Tương thích ngược `API-05` cho `POP-01` & `SCR-03`:**
@@ -60,10 +60,10 @@
 ### 3.2. Khu vực 1 — Card `勤怠情報` (Thông tin chấm công)
 - Card viền `1px solid #D5E1ED`, `border-radius: 12px`, `padding: 20px`.
 - Tiêu đề card: **`勤怠情報`** (chữ đậm `#12284B`).
-- **Hàng 1 — Thời gian vào / ra / nghỉ (các ô `disabled`):**
-  - `出勤時間`: Select giờ (`08`) `:` Select phút (`10`) — cả 2 `disabled`.
-  - `退勤時間`: Select giờ (`18`) `:` Select phút (`30`) — cả 2 `disabled`.
-  - `休憩時間`: Input số phút (`60`) `disabled` + chữ `分`.
+- **Hàng 1 — Thời gian vào / ra / nghỉ (các ô `<input type="text" disabled>` không mũi tên dropdown):**
+  - `出勤時間`: Input giờ (`08`) `:` Input phút (`10`) — cả 2 `disabled`, không mũi tên.
+  - `退勤時間`: Input giờ (`18`) `:` Input phút (`30`) — cả 2 `disabled`, không mũi tên.
+  - `休憩時間`: Input số phút (`60`) `disabled`, căn giữa trong ô (`text-align: center`), kèm chữ `分`.
 - Đường kẻ phân cách ngang mảnh (`1px solid #EDF2F7`).
 - **Hàng 2 — 2 Chỉ số giờ tổng hợp (chữ lớn, đậm, `font-variant-numeric: tabular-nums`):**
   - **`所定内勤務時間`**: Hiển thị `H:mm` (VD: `8:00`), màu xanh lá (`#10B981` / `--color-success`).
@@ -76,10 +76,10 @@
 
 | STT | Tên cột (JP) | Nguồn dữ liệu (`details[]`) | Cách hiển thị (Read-only `disabled`) |
 | :-: | :--- | :--- | :--- |
-| 1 | `プロジェクト` | `projectName` | Select/Input `disabled` chỉ hiển thị `projectName` (VD: `Project A`). |
-| 2 | `作業` | `taskName` | Select/Input `disabled` chỉ hiển thị `taskName` (VD: `Coding`). |
-| 3 | `時間` | `Math.floor(effortMinutes / 60)` | Select/Input `disabled` hiển thị số giờ nguyên (VD: `5`). |
-| 4 | `分` | `effortMinutes % 60` | Select/Input `disabled` hiển thị số phút (VD: `0`, `30`). |
+| 1 | `プロジェクト` | `projectName` | `<input type="text" disabled>` chỉ hiển thị `projectName` (VD: `Project A`), không mũi tên dropdown. |
+| 2 | `作業` | `taskName` | `<input type="text" disabled>` chỉ hiển thị `taskName` (VD: `Coding`), không mũi tên dropdown. |
+| 3 | `時間` | `Math.floor(effortMinutes / 60)` | `<input type="text" disabled>` hiển thị số giờ nguyên (VD: `5`), không mũi tên dropdown. |
+| 4 | `分` | `effortMinutes % 60` | `<input type="text" disabled>` hiển thị số phút (VD: `0`, `30`), không mũi tên dropdown. |
 | 5 | `合計` | `effortMinutes` | Text đậm, `tabular-nums`, định dạng **`H:mm`** (VD: `5:00`, `3:00`). |
 
 - **Dòng tổng cuối bảng (`合計時間`):**
@@ -246,7 +246,7 @@
 
 ### 8.2. Frontend / QA Manual Checklist
 - [ ] Từ màn `SCR-05`, bấm **`詳細`** (hoặc click dòng ngày) → mở `POP-05` với tiêu đề đúng định dạng `YYYY年MM月DD日 (曜) {fullname}`.
-- [ ] Mọi ô trong `勤怠情報` và bảng `作業詳細` đều bị khóa (`disabled`), không thể sửa; không có nút Lưu/Thêm/Xóa dòng.
+- [ ] Mọi ô trong `勤怠情報` và bảng `作業詳細` đều hiển thị dạng `<input type="text" disabled>` không có mũi tên dropdown (`▼`), không thể sửa; không có nút Lưu/Thêm/Xóa dòng.
 - [ ] `所定内勤務時間` (xanh lá) và `残業時間` (cam) hiển thị đúng công thức `BR-02 ~ BR-05` theo định dạng `H:mm`.
 - [ ] Bảng `作業詳細` có đúng 5 cột (`プロジェクト`, `作業`, `時間`, `分`, `合計`), chỉ hiện tên `projectName` và `taskName`, cuối bảng có badge `合計時間 {H:mm}` khớp tổng các dòng.
 - [ ] Đóng modal hoạt động trơn tru bằng cả 4 cách: nút **`×`**, nút **`キャンセル`**, phím `Esc`, và click ngoài backdrop.

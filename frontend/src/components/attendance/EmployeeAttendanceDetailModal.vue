@@ -249,42 +249,42 @@ onBeforeUnmount(() => {
               <div class="time-field">
                 <label for="pop05-checkin-hour" class="time-field__label">出勤時間</label>
                 <div class="time-field__controls">
-                  <select
+                  <input
                     id="pop05-checkin-hour"
+                    type="text"
                     class="form-input control-disabled control-time"
+                    :value="checkInParts.hour"
                     disabled
-                  >
-                    <option :value="checkInParts.hour">{{ checkInParts.hour }}</option>
-                  </select>
+                  />
                   <span class="time-separator">:</span>
-                  <select
+                  <input
+                    type="text"
                     aria-label="出勤時間（分）"
                     class="form-input control-disabled control-time"
+                    :value="checkInParts.minute"
                     disabled
-                  >
-                    <option :value="checkInParts.minute">{{ checkInParts.minute }}</option>
-                  </select>
+                  />
                 </div>
               </div>
 
               <div class="time-field">
                 <label for="pop05-checkout-hour" class="time-field__label">退勤時間</label>
                 <div class="time-field__controls">
-                  <select
+                  <input
                     id="pop05-checkout-hour"
+                    type="text"
                     class="form-input control-disabled control-time"
+                    :value="checkOutParts.hour"
                     disabled
-                  >
-                    <option :value="checkOutParts.hour">{{ checkOutParts.hour }}</option>
-                  </select>
+                  />
                   <span class="time-separator">:</span>
-                  <select
+                  <input
+                    type="text"
                     aria-label="退勤時間（分）"
                     class="form-input control-disabled control-time"
+                    :value="checkOutParts.minute"
                     disabled
-                  >
-                    <option :value="checkOutParts.minute">{{ checkOutParts.minute }}</option>
-                  </select>
+                  />
                 </div>
               </div>
 
@@ -343,44 +343,42 @@ onBeforeUnmount(() => {
                 <tbody>
                   <tr v-for="item in detail.details" :key="item.logDetailId">
                     <td>
-                      <select
+                      <input
+                        type="text"
                         :aria-label="`プロジェクト ${item.projectName}`"
                         class="form-input control-disabled"
+                        :value="item.projectName"
+                        :title="item.projectName"
                         disabled
-                      >
-                        <option :value="item.projectId">{{ item.projectName }}</option>
-                      </select>
+                      />
                     </td>
                     <td>
-                      <select
+                      <input
+                        type="text"
                         :aria-label="`作業 ${item.taskName}`"
                         class="form-input control-disabled"
+                        :value="item.taskName"
+                        :title="item.taskName"
                         disabled
-                      >
-                        <option :value="item.taskId">{{ item.taskName }}</option>
-                      </select>
+                      />
                     </td>
                     <td>
-                      <select
+                      <input
+                        type="text"
                         :aria-label="`時間 ${Math.floor(item.effortMinutes / 60)}`"
                         class="form-input control-disabled control-time"
+                        :value="Math.floor(item.effortMinutes / 60)"
                         disabled
-                      >
-                        <option :value="Math.floor(item.effortMinutes / 60)">
-                          {{ Math.floor(item.effortMinutes / 60) }}
-                        </option>
-                      </select>
+                      />
                     </td>
                     <td>
-                      <select
+                      <input
+                        type="text"
                         :aria-label="`分 ${item.effortMinutes % 60}`"
                         class="form-input control-disabled control-time"
+                        :value="item.effortMinutes % 60"
                         disabled
-                      >
-                        <option :value="item.effortMinutes % 60">
-                          {{ item.effortMinutes % 60 }}
-                        </option>
-                      </select>
+                      />
                     </td>
                     <td class="col-total cell-subtotal">
                       {{ formatMinutesToHmm(item.effortMinutes) }}
@@ -595,7 +593,7 @@ onBeforeUnmount(() => {
 
 .control-break {
   width: 76px;
-  text-align: right;
+  text-align: center;
 }
 
 .section-divider {

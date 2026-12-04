@@ -26,7 +26,7 @@
    * `SCR-05` (`/manager/attendance`, Tab `社員勤怠情報`) là màn **tra cứu toàn công ty của Quản lý — THUẦN XEM (Read-only 100%)**.
 2. **Quy tắc 1A — Không cho phép tạo mới / chỉnh sửa trên `SCR-05`:**
    * **Không hiển thị** nút `+ 作成`.
-   * **Không cho phép sửa** đối với **tất cả nhân viên** (kể cả khi Manager tìm và chọn chính tài khoản của mình trên `SCR-05`; nếu Manager muốn sửa công của chính mình thì thao tác ở `SCR-02`).
+   * **Không cho phép sửa** và **không hiển thị tài khoản của chính Manager đang đăng nhập** trong ô tìm kiếm `アカウント：` của `SCR-05` (Manager chỉ được tìm kiếm và xem chấm công của **các nhân viên khác**; khi muốn xem hoặc sửa chấm công của chính mình thì thao tác ở màn `SCR-02` `/attendance`).
    * Tại cột `操作`: **ẩn hoàn toàn nút `修正`**, chỉ hiển thị nút **`詳細`** ở chế độ chỉ đọc để mở Popup `POP-05` (tuyệt đối không điều hướng sang `SCR-03`).
 3. **Chỉ hiển thị những ngày ĐÃ CÓ dữ liệu chấm công:**
    * Bảng trên `SCR-05` **chỉ hiển thị các bản ghi đã tồn tại** trong `daily_logs` (`deleted_at IS NULL`) của nhân viên được chọn trong tháng đang xem, sắp xếp `work_date ASC`.
@@ -50,9 +50,9 @@
   - **Bên trái — Ô tìm kiếm nhân viên (`アカウント：`):**
     - Label hiển thị: `アカウント：`
     - Thành phần **Searchable Dropdown / Combobox** (`AccountSearchSelect.vue`) có icon kính lúp SVG inline (`16px`).
-    - Cho phép gõ từ khóa lọc tức thì (không phân biệt hoa/thường) theo `userName` hoặc `fullname` trên toàn bộ danh sách nhân viên active (`deleted_at IS NULL`) lấy từ `API-09`.
+    - Cho phép gõ từ khóa lọc tức thì (không phân biệt hoa/thường) theo `userName` hoặc `fullname` trên danh sách nhân viên active (`deleted_at IS NULL`) lấy từ `API-09`, **loại bỏ chính Manager đang đăng nhập (`userId !== currentUser.userId`)** ở Frontend (`managerAttendanceStore.ts`) để không ảnh hưởng `API-09` dùng chung với `SCR-06`.
     - Hiển thị gợi ý dạng `userName (fullname)` để dễ phân biệt khi trùng tên.
-    - **Giá trị mặc định khi mở màn hình:** Tự động chọn tài khoản của **chính Manager đang đăng nhập** (`currentUser.userId`) và tải ngay bảng công tháng hiện tại (`maxMonth`).
+    - **Giá trị mặc định khi mở màn hình:** Tự động chọn **nhân viên khác đầu tiên** trong danh sách đã loại trừ Manager (`employees[0]`) và tải ngay bảng công tháng hiện tại (`maxMonth`). Nếu công ty không có nhân viên nào khác ngoài Manager đang đăng nhập thì để trống (`selectedUserId = null`), vô hiệu hóa bộ chọn tháng và hiển thị Empty State (`該当する勤怠データがありません`).
     - Khi chọn nhân viên khác: reset `page = 1` và gọi lại `API-04` (giữ nguyên tháng đang xem nếu hợp lệ).
   - **Bên phải — Bộ chọn tháng (`MonthPickerPopover.vue`) & giới hạn phạm vi `[minMonth, maxMonth]`:**
     - Nút `< 前月`: Lùi 1 tháng, reset `page = 1`, gọi lại `API-04`; tự động **`disabled`** khi `selectedMonth <= minMonth` (không cho lùi vượt `minMonth`).
@@ -79,7 +79,7 @@
 | 5 | `休憩` | `breakMinutes` | Quy đổi số nguyên phút → `HH:mm` (VD: `60` → `01:00`, `0` → `00:00`). |
 | 6 | `時間内` | `regularMinutes` | Quy đổi số nguyên phút → `HH:mm` (VD: `480` → `08:00`, tối đa `08:00` theo `BR-03`). |
 | 7 | `残業時間` | `overtimeMinutes` | Quy đổi số nguyên phút → `HH:mm` (VD: `80` → `01:20`). In đậm / nhấn màu `--color-warning` (`#F59E0B`) khi `> 0`. |
-| 8 | `操作` | *(Read-only)* | Chỉ hiển thị nút **`詳細`** (variant Text/Outline). **Tuyệt đối KHÔNG hiển thị nút `修正`** (cả khi xem nhân viên khác lẫn khi xem chính mình). |
+| 8 | `操作` | *(Read-only)* | Chỉ hiển thị nút **`詳細`** (variant Text/Outline). **Tuyệt đối KHÔNG hiển thị nút `修正`**. |
 
 ### 3.3. Tương tác, Trạng thái & Phân trang
 - **Mở Popup chi tiết (`POP-05` / `【画面10】`):**
@@ -269,11 +269,11 @@
 
 ### 8.2. Frontend / QA Manual Checklist
 - [ ] Đăng nhập bằng tài khoản `STAFF`: không thấy tab `社員勤怠情報` trên Sidebar; gõ trực tiếp URL `/manager/attendance` bị chặn và chuyển hướng về `/attendance`.
-- [ ] Đăng nhập bằng tài khoản `MANAGER`: thấy tab `社員勤怠情報`, click vào hiển thị đúng bảng công tháng hiện tại của chính Manager.
+- [ ] Đăng nhập bằng tài khoản `MANAGER`: thấy tab `社員勤怠情報`, click vào hiển thị bảng công tháng hiện tại của nhân viên khác đầu tiên; **không** thấy tài khoản của chính Manager đang đăng nhập trong danh sách `アカウント：` (xem/sửa của chính mình ở màn `SCR-02`).
 - [ ] Gõ một phần `userName` hoặc `fullname` vào ô `アカウント：` → danh sách lọc đúng ngay lập tức, chọn nhân viên khác → bảng tự reload dữ liệu nhân viên đó và reset về trang `1`.
 - [ ] Không hiển thị khối tiêu đề thừa phía trên Filter Card; Filter Card nằm sát trên và cách Table Card `16px`.
 - [ ] Chuyển tháng bằng `< 前月`, `次月 >` và Popover lưới 3×4 `MonthPickerPopover` (`YYYY年MM月`) → giữ nguyên nhân viên đang chọn, tải đúng dữ liệu tháng mới, reset về trang `1`; click ngoài hoặc nhấn `Esc` đóng Popover; đổi năm trong Popover không gọi API cho đến khi chọn tháng.
 - [ ] Kiểm tra giới hạn biên 5 năm `[minMonth, maxMonth]`: các tháng tương lai (`> maxMonth`) và cũ hơn 5 năm (`< (currentYear - 5)-MM`) bị disable trong Popover; các nút `<` / `>` năm và `< 前月` / `次月 >` tự động disable đúng tại biên; tháng hiện tại luôn enable và hiển thị `該当する勤怠データがありません` nếu nhân viên chưa có bản ghi chấm công trong tháng đó.
-- [ ] Bảng chỉ hiển thị các ngày đã chấm công; không có nút `+ 作成`; cột `操作` chỉ có nút `詳細`, **không có nút `修正`** (kể cả khi xem chính Manager).
+- [ ] Bảng chỉ hiển thị các ngày đã chấm công; không có nút `+ 作成`; cột `操作` chỉ có nút `詳細`, **không có nút `修正`**.
 - [ ] Bấm `詳細` trên một dòng → mở popup `POP-05` với đúng `workDate` và `selectedUserId` ở chế độ chỉ đọc.
 - [ ] Chạy `mvn test` (Backend) và `npm run type-check` (Frontend) đều pass 0 lỗi.

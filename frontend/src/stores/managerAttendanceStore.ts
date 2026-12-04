@@ -31,6 +31,7 @@ function addMonths(yearMonth: string, delta: number): string {
 export const useManagerAttendanceStore = defineStore('managerAttendance', () => {
   const departments = ref<DepartmentOption[]>([]);
   const employees = ref<EmployeeOption[]>([]);
+  const excludedUserId = ref<number | null>(null);
   const selectedUserId = ref<number | null>(null);
   const selectedMonth = ref<string>(getCurrentYearMonth());
   const page = ref<number>(1);
@@ -70,13 +71,29 @@ export const useManagerAttendanceStore = defineStore('managerAttendance', () => 
     return employees.value.find((emp) => emp.userId === selectedUserId.value) ?? null;
   });
 
-  async function fetchFilters(): Promise<void> {
+  async function fetchFilters(excludeId?: number): Promise<void> {
+    if (excludeId !== undefined) {
+      excludedUserId.value = excludeId;
+    }
     loadingFilters.value = true;
     error.value = null;
     try {
       const result = await reportApi.getReportFilters();
       departments.value = result.departments;
-      employees.value = result.users;
+      employees.value =
+        excludedUserId.value !== null
+          ? result.users.filter((emp) => emp.userId !== excludedUserId.value)
+          : result.users;
+
+      if (
+        selectedUserId.value !== null &&
+        !employees.value.some((emp) => emp.userId === selectedUserId.value)
+      ) {
+        selectedUserId.value = employees.value[0]?.userId ?? null;
+        if (selectedUserId.value === null) {
+          attendanceData.value = null;
+        }
+      }
     } catch (err) {
       error.value = err instanceof Error ? err.message : '社員一覧の取得に失敗しました';
       throw err;
@@ -107,24 +124,24 @@ export const useManagerAttendanceStore = defineStore('managerAttendance', () => 
     }
   }
 
-  async function initialize(defaultUserId: number): Promise<void> {
+  async function initialize(currentUserId: number): Promise<void> {
     selectedMonth.value = getCurrentYearMonth();
     page.value = 1;
-    await fetchFilters();
+    attendanceData.value = null;
+    await fetchFilters(currentUserId);
 
-    const hasDefaultUser = employees.value.some((emp) => emp.userId === defaultUserId);
-    if (hasDefaultUser) {
-      selectedUserId.value = defaultUserId;
-    } else if (employees.value.length > 0) {
+    if (employees.value.length > 0) {
       selectedUserId.value = employees.value[0].userId;
+      await fetchAttendance();
     } else {
-      selectedUserId.value = defaultUserId;
+      selectedUserId.value = null;
     }
-
-    await fetchAttendance();
   }
 
   async function selectUser(userId: number): Promise<void> {
+    if (excludedUserId.value !== null && userId === excludedUserId.value) {
+      return;
+    }
     selectedUserId.value = userId;
     page.value = 1;
     await fetchAttendance();
