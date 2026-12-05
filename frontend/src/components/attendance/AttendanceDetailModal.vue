@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { attendanceApi } from '@/api/attendanceApi';
 import BaseButton from '@/components/common/BaseButton.vue';
 import { useNotification } from '@/composables/useNotification';
+import { useAuthStore } from '@/stores/authStore';
 import { ApiClientError } from '@/types/api';
 import type { DailyLogDetailResponse, DayOfWeekCode } from '@/types/attendance';
 
@@ -12,19 +13,20 @@ interface Props {
   fullname?: string;
 }
 
-const props = withDefaults(defineProps<Props>(), {
-  fullname: '',
-});
+const props = defineProps<Props>();
 
 const emit = defineEmits<{
   (e: 'close'): void;
   (e: 'not-found'): void;
 }>();
 
+const authStore = useAuthStore();
 const { notifyError } = useNotification();
 
 const loading = ref<boolean>(false);
+const errorMessage = ref<string | null>(null);
 const detail = ref<DailyLogDetailResponse | null>(null);
+let requestSeq = 0;
 
 const DAY_OF_WEEK_JP: Record<DayOfWeekCode, string> = {
   MON: '月',
@@ -36,7 +38,7 @@ const DAY_OF_WEEK_JP: Record<DayOfWeekCode, string> = {
   SUN: '日',
 };
 
-function formatDateHeader(workDate: string | null, dayOfWeek?: DayOfWeekCode): string {
+function formatDateJapanese(workDate: string | null): string {
   if (!workDate) {
     return '';
   }
@@ -44,51 +46,87 @@ function formatDateHeader(workDate: string | null, dayOfWeek?: DayOfWeekCode): s
   if (parts.length !== 3) {
     return workDate;
   }
-  const dateText = `${parts[0]}年${parts[1]}月${parts[2]}日`;
-  const dow = dayOfWeek ? DAY_OF_WEEK_JP[dayOfWeek] : getDayOfWeekFromDate(workDate);
-  return dow ? `${dateText} (${dow})` : dateText;
+  return `${parts[0]}年${parts[1]}月${parts[2]}日`;
 }
 
-function getDayOfWeekFromDate(workDate: string): string {
-  const parsed = new Date(`${workDate}T00:00:00`);
-  if (Number.isNaN(parsed.getTime())) {
-    return '';
-  }
-  const labels = ['日', '月', '火', '水', '木', '金', '土'];
-  return labels[parsed.getDay()] ?? '';
-}
-
-function formatMinutesToHHmm(minutes: number | null | undefined): string {
+function formatMinutesToHmm(minutes: number | null | undefined): string {
   if (minutes === null || minutes === undefined) {
-    return '--:--';
+    return '0:00';
   }
   const safe = Math.max(0, minutes);
   const hours = Math.floor(safe / 60);
   const mins = safe % 60;
-  return `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
+  return `${hours}:${String(mins).padStart(2, '0')}`;
 }
 
-const headerTitle = computed<string>(() => {
-  const datePart = formatDateHeader(props.workDate, detail.value?.dayOfWeek);
-  const namePart = detail.value?.fullname || props.fullname;
-  return namePart ? `${datePart} ${namePart}` : datePart;
+function splitTimeParts(time: string | null | undefined): { hour: string; minute: string } {
+  if (!time || !time.includes(':')) {
+    return { hour: '--', minute: '--' };
+  }
+  const [hour, minute] = time.split(':');
+  return {
+    hour: hour.padStart(2, '0'),
+    minute: minute.padStart(2, '0'),
+  };
+}
+
+const modalTitle = computed<string>(() => {
+  const fallbackUserName =
+    props.fullname?.trim() ||
+    authStore.user?.fullname?.trim() ||
+    authStore.user?.userName?.trim() ||
+    '';
+
+  if (detail.value) {
+    const jpDate = formatDateJapanese(detail.value.workDate);
+    const jpDay = DAY_OF_WEEK_JP[detail.value.dayOfWeek] ?? '';
+    const displayName =
+      detail.value.fullname?.trim() || detail.value.userName?.trim() || fallbackUserName;
+    return `${jpDate} (${jpDay}) ${displayName}`.trim();
+  }
+
+  const fallbackDate = formatDateJapanese(props.workDate);
+  return fallbackDate ? `${fallbackDate} ${fallbackUserName}`.trim() : '勤怠詳細';
 });
 
-async function fetchDetail(workDate: string): Promise<void> {
+const checkInParts = computed(() => splitTimeParts(detail.value?.checkInTime));
+const checkOutParts = computed(() => splitTimeParts(detail.value?.checkOutTime));
+
+const totalEffortMinutes = computed<number>(() => {
+  if (!detail.value) {
+    return 0;
+  }
+  return detail.value.details.reduce((sum, item) => sum + (item.effortMinutes ?? 0), 0);
+});
+
+async function fetchDetail(): Promise<void> {
+  if (!props.open || !props.workDate) {
+    return;
+  }
+
+  const seq = ++requestSeq;
   loading.value = true;
+  errorMessage.value = null;
   detail.value = null;
+
   try {
-    const res = await attendanceApi.getDailyLogByWorkDate(workDate);
-    if (!res.exists || res.dailyId === null) {
-      notifyError('対象の勤怠データが見つかりませんでした。');
-      emit('not-found');
-      emit('close');
+    const response = await attendanceApi.getDailyLogDetail(props.workDate);
+    if (seq !== requestSeq || !props.open) {
       return;
     }
-    detail.value = res;
+    detail.value = response;
   } catch (err) {
+    if (seq !== requestSeq || !props.open) {
+      return;
+    }
+
     if (err instanceof ApiClientError) {
       if (err.status === 401) {
+        return;
+      }
+      if (err.status === 403 || err.errorCode === 'FORBIDDEN_ACCESS') {
+        notifyError('アクセス権限がありません。');
+        emit('close');
         return;
       }
       if (err.status === 404 || err.errorCode === 'RESOURCE_NOT_FOUND') {
@@ -97,242 +135,365 @@ async function fetchDetail(workDate: string): Promise<void> {
         emit('close');
         return;
       }
-      notifyError(err.message || '勤怠詳細の取得に失敗しました。');
-    } else {
-      notifyError(err instanceof Error ? err.message : '勤怠詳細の取得に失敗しました。');
     }
-    emit('close');
-  } finally {
-    loading.value = false;
-  }
-}
 
-function handleKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape' && props.open) {
-    emit('close');
+    const message = err instanceof Error ? err.message : '勤怠詳細の取得に失敗しました。';
+    errorMessage.value = message;
+    notifyError(message);
+  } finally {
+    if (seq === requestSeq) {
+      loading.value = false;
+    }
   }
 }
 
 watch(
   () => [props.open, props.workDate] as const,
-  ([isOpen, workDate]) => {
+  ([isOpen]) => {
     if (isOpen) {
-      window.addEventListener('keydown', handleKeydown);
-      if (workDate) {
-        void fetchDetail(workDate);
-      }
+      void fetchDetail();
     } else {
-      window.removeEventListener('keydown', handleKeydown);
+      requestSeq += 1;
+      loading.value = false;
+      errorMessage.value = null;
       detail.value = null;
     }
   },
   { immediate: true },
 );
 
+function handleClose(): void {
+  emit('close');
+}
+
+function handleEscapeKey(event: KeyboardEvent): void {
+  if (event.key === 'Escape' && props.open) {
+    handleClose();
+  }
+}
+
+onMounted(() => {
+  document.addEventListener('keydown', handleEscapeKey);
+});
+
 onBeforeUnmount(() => {
-  window.removeEventListener('keydown', handleKeydown);
+  document.removeEventListener('keydown', handleEscapeKey);
 });
 </script>
 
 <template>
-  <Teleport to="body">
-    <div
-      v-if="open"
-      class="detail-modal-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="pop08-title"
-      @click.self="emit('close')"
-    >
-      <div class="detail-modal">
-        <header class="detail-modal__header">
-          <h2 id="pop08-title" class="detail-modal__title">{{ headerTitle }}</h2>
-          <button
-            type="button"
-            class="detail-modal__close"
-            aria-label="閉じる"
-            @click="emit('close')"
-          >
-            &times;
-          </button>
-        </header>
-
-        <div class="detail-modal__body">
-          <div v-if="loading" class="detail-modal__loading">
-            <span class="detail-spinner" aria-hidden="true"></span>
-            <span>読み込み中...</span>
-          </div>
-
-          <template v-else-if="detail">
-            <!-- Block 1: 勤怠情報 -->
-            <section class="info-card">
-              <h3 class="info-card__title">勤怠情報</h3>
-              <div class="info-grid">
-                <div class="info-field">
-                  <label class="info-field__label">出勤</label>
-                  <input
-                    type="text"
-                    class="readonly-box tabular-nums"
-                    :value="detail.checkInTime ?? '--:--'"
-                    readonly
-                  />
-                </div>
-                <div class="info-field">
-                  <label class="info-field__label">退勤</label>
-                  <input
-                    type="text"
-                    class="readonly-box tabular-nums"
-                    :value="detail.checkOutTime ?? '--:--'"
-                    readonly
-                  />
-                </div>
-                <div class="info-field">
-                  <label class="info-field__label">休憩</label>
-                  <input
-                    type="text"
-                    class="readonly-box tabular-nums"
-                    :value="formatMinutesToHHmm(detail.breakMinutes)"
-                    readonly
-                  />
-                </div>
-                <div class="info-field">
-                  <label class="info-field__label">時間内</label>
-                  <input
-                    type="text"
-                    class="readonly-box tabular-nums"
-                    :value="formatMinutesToHHmm(detail.regularMinutes)"
-                    readonly
-                  />
-                </div>
-                <div class="info-field">
-                  <label class="info-field__label">残業時間</label>
-                  <input
-                    type="text"
-                    class="readonly-box tabular-nums"
-                    :value="formatMinutesToHHmm(detail.overtimeMinutes)"
-                    readonly
-                  />
-                </div>
-                <div class="info-field">
-                  <label class="info-field__label">実労働時間</label>
-                  <input
-                    type="text"
-                    class="readonly-box tabular-nums"
-                    :value="formatMinutesToHHmm(detail.actualMinutes)"
-                    readonly
-                  />
-                </div>
-              </div>
-            </section>
-
-            <!-- Block 2: 作業詳細 -->
-            <section class="info-card">
-              <h3 class="info-card__title">作業詳細</h3>
-              <div v-if="detail.details.length === 0" class="empty-details">
-                作業詳細が登録されていません
-              </div>
-              <div v-else class="work-rows">
-                <div class="work-row work-row--header">
-                  <span>プロジェクト</span>
-                  <span>作業内容</span>
-                  <span class="work-col-time">作業時間</span>
-                </div>
-                <div
-                  v-for="row in detail.details"
-                  :key="row.logDetailId"
-                  class="work-row"
-                >
-                  <input
-                    type="text"
-                    class="readonly-box"
-                    :value="`${row.projectCode ?? ''} ${row.projectName ?? ''}`.trim()"
-                    readonly
-                  />
-                  <input
-                    type="text"
-                    class="readonly-box"
-                    :value="`${row.taskCode ?? ''} ${row.taskName ?? ''}`.trim()"
-                    readonly
-                  />
-                  <input
-                    type="text"
-                    class="readonly-box readonly-box--center tabular-nums"
-                    :value="formatMinutesToHHmm(row.effortMinutes)"
-                    readonly
-                  />
-                </div>
-              </div>
-            </section>
-          </template>
+  <div
+    v-if="open"
+    class="modal-overlay"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="pop08-modal-title"
+    @click.self="handleClose"
+  >
+    <div class="modal-card">
+      <header class="modal-header">
+        <div class="modal-title-group">
+          <span class="modal-title-icon" aria-hidden="true">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+              <line x1="16" y1="2" x2="16" y2="6" />
+              <line x1="8" y1="2" x2="8" y2="6" />
+              <line x1="3" y1="10" x2="21" y2="10" />
+            </svg>
+          </span>
+          <h2 id="pop08-modal-title" class="modal-title">{{ modalTitle }}</h2>
         </div>
 
-        <footer class="detail-modal__footer">
-          <BaseButton variant="secondary" @click="emit('close')">
-            キャンセル
-          </BaseButton>
-        </footer>
+        <button
+          type="button"
+          class="modal-close-btn"
+          aria-label="閉じる"
+          title="閉じる"
+          @click="handleClose"
+        >
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </header>
+
+      <div class="modal-body">
+        <div v-if="loading" class="modal-state" role="status" aria-live="polite">
+          <span class="spinner" aria-hidden="true" />
+          <span>勤怠詳細を読み込み中です...</span>
+        </div>
+
+        <div v-else-if="errorMessage" class="modal-state modal-state--error">
+          <p class="error-text">{{ errorMessage }}</p>
+          <BaseButton variant="secondary" @click="fetchDetail">再読み込み</BaseButton>
+        </div>
+
+        <div v-else-if="detail && !detail.exists" class="modal-state">
+          <span>該当する勤怠データがありません</span>
+        </div>
+
+        <template v-else-if="detail && detail.exists">
+          <!-- Card 1: 勤怠情報 -->
+          <section class="detail-card" aria-labelledby="pop08-attendance-info-heading">
+            <h3 id="pop08-attendance-info-heading" class="detail-card__title">勤怠情報</h3>
+
+            <div class="attendance-inputs-row">
+              <div class="time-field">
+                <label for="pop08-checkin-hour" class="time-field__label">出勤時間</label>
+                <div class="time-field__controls">
+                  <input
+                    id="pop08-checkin-hour"
+                    type="text"
+                    class="form-input control-disabled control-time"
+                    :value="checkInParts.hour"
+                    disabled
+                  />
+                  <span class="time-separator">:</span>
+                  <input
+                    type="text"
+                    aria-label="出勤時間（分）"
+                    class="form-input control-disabled control-time"
+                    :value="checkInParts.minute"
+                    disabled
+                  />
+                </div>
+              </div>
+
+              <div class="time-field">
+                <label for="pop08-checkout-hour" class="time-field__label">退勤時間</label>
+                <div class="time-field__controls">
+                  <input
+                    id="pop08-checkout-hour"
+                    type="text"
+                    class="form-input control-disabled control-time"
+                    :value="checkOutParts.hour"
+                    disabled
+                  />
+                  <span class="time-separator">:</span>
+                  <input
+                    type="text"
+                    aria-label="退勤時間（分）"
+                    class="form-input control-disabled control-time"
+                    :value="checkOutParts.minute"
+                    disabled
+                  />
+                </div>
+              </div>
+
+              <div class="time-field">
+                <label for="pop08-break-minutes" class="time-field__label">休憩時間</label>
+                <div class="time-field__controls">
+                  <input
+                    id="pop08-break-minutes"
+                    type="text"
+                    class="form-input control-disabled control-break"
+                    :value="detail.breakMinutes ?? 0"
+                    disabled
+                  />
+                  <span class="unit-label">分</span>
+                </div>
+              </div>
+            </div>
+
+            <hr class="section-divider" />
+
+            <div class="kpi-row">
+              <div class="kpi-item">
+                <span class="kpi-label">所定内勤務時間</span>
+                <span class="kpi-value kpi-value--regular">
+                  {{ formatMinutesToHmm(detail.regularMinutes) }}
+                </span>
+              </div>
+              <div class="kpi-item">
+                <span class="kpi-label">残業時間</span>
+                <span class="kpi-value kpi-value--overtime">
+                  {{ formatMinutesToHmm(detail.overtimeMinutes) }}
+                </span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Card 2: 作業詳細 -->
+          <section class="detail-card" aria-labelledby="pop08-work-details-heading">
+            <h3 id="pop08-work-details-heading" class="detail-card__title">作業詳細</h3>
+
+            <div v-if="detail.details.length === 0" class="empty-details">
+              作業詳細データがありません
+            </div>
+
+            <div v-else class="table-wrapper">
+              <table class="data-table detail-table">
+                <thead>
+                  <tr>
+                    <th class="col-project">プロジェクト</th>
+                    <th class="col-task">作業</th>
+                    <th class="col-hour">時間</th>
+                    <th class="col-minute">分</th>
+                    <th class="col-total">合計</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="item in detail.details" :key="item.logDetailId">
+                    <td>
+                      <input
+                        type="text"
+                        :aria-label="`プロジェクト ${item.projectName}`"
+                        class="form-input control-disabled"
+                        :value="item.projectName"
+                        :title="item.projectName"
+                        disabled
+                      />
+                    </td>
+                    <td>
+                      <input
+                        type="text"
+                        :aria-label="`作業 ${item.taskName}`"
+                        class="form-input control-disabled"
+                        :value="item.taskName"
+                        :title="item.taskName"
+                        disabled
+                      />
+                    </td>
+                    <td>
+                      <input
+                        type="text"
+                        :aria-label="`時間 ${Math.floor(item.effortMinutes / 60)}`"
+                        class="form-input control-disabled control-time"
+                        :value="Math.floor(item.effortMinutes / 60)"
+                        disabled
+                      />
+                    </td>
+                    <td>
+                      <input
+                        type="text"
+                        :aria-label="`分 ${item.effortMinutes % 60}`"
+                        class="form-input control-disabled control-time"
+                        :value="item.effortMinutes % 60"
+                        disabled
+                      />
+                    </td>
+                    <td class="col-total cell-subtotal">
+                      {{ formatMinutesToHmm(item.effortMinutes) }}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="total-effort-row">
+              <span class="total-effort-badge">
+                合計時間 {{ formatMinutesToHmm(totalEffortMinutes) }}
+              </span>
+            </div>
+          </section>
+        </template>
       </div>
+
+      <footer class="modal-footer">
+        <BaseButton variant="secondary" @click="handleClose">キャンセル</BaseButton>
+      </footer>
     </div>
-  </Teleport>
+  </div>
 </template>
 
 <style scoped>
-.detail-modal-backdrop {
+.modal-overlay {
   position: fixed;
   inset: 0;
-  z-index: 1000;
+  z-index: 100;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 20px;
-  background-color: rgba(18, 40, 75, 0.45);
+  background-color: var(--color-modal-overlay);
 }
 
-.detail-modal {
-  width: 100%;
-  max-width: 760px;
+.modal-card {
+  width: 92%;
+  max-width: 820px;
   max-height: 90vh;
   display: flex;
   flex-direction: column;
-  background-color: var(--color-surface, #ffffff);
-  border: 1px solid var(--color-border, #d5e1ed);
-  border-radius: var(--radius-lg, 12px);
-  box-shadow: var(--shadow-lg, 0 12px 32px rgba(18, 40, 75, 0.18));
+  background-color: #ffffff;
+  border-radius: 16px;
+  box-shadow: var(--shadow-lg);
   overflow: hidden;
+  color: var(--color-ams-text);
 }
 
-.detail-modal__header {
+.modal-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 16px 24px;
-  border-bottom: 1px solid var(--color-border, #d5e1ed);
+  gap: 12px;
+  padding: 18px 24px;
+  border-bottom: 1px solid var(--color-ams-border);
+  background-color: #ffffff;
+  flex-shrink: 0;
 }
 
-.detail-modal__title {
+.modal-title-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.modal-title-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-brand-primary);
+  flex-shrink: 0;
+}
+
+.modal-title {
   margin: 0;
-  font-size: 1.05rem;
+  font-size: 18px;
   font-weight: 700;
-  color: #12284b;
+  color: var(--color-deep-ocean);
+  font-variant-numeric: tabular-nums;
 }
 
-.detail-modal__close {
+.modal-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
   border: none;
+  border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--color-text-muted, #64748b);
-  font-size: 1.5rem;
-  line-height: 1;
+  color: var(--color-ams-text);
   cursor: pointer;
-  padding: 4px 8px;
-  border-radius: var(--radius-sm, 6px);
+  flex-shrink: 0;
 }
 
-.detail-modal__close:hover {
-  background-color: #f1f5f9;
-  color: #12284b;
+.modal-close-btn:hover {
+  background-color: var(--color-ams-surface);
 }
 
-.detail-modal__body {
+.modal-body {
   padding: 20px 24px;
   overflow-y: auto;
   display: flex;
@@ -340,122 +501,230 @@ onBeforeUnmount(() => {
   gap: 16px;
 }
 
-.detail-modal__loading {
+.modal-state {
+  min-height: 180px;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  min-height: 180px;
-  color: var(--color-text-muted, #64748b);
+  gap: 12px;
+  font-size: 14px;
+  color: var(--color-text-muted);
 }
 
-.detail-spinner {
-  width: 18px;
-  height: 18px;
-  border: 2px solid var(--color-border, #d5e1ed);
-  border-top-color: var(--color-primary, #0055a0);
-  border-radius: 50%;
-  animation: pop08-spin 0.7s linear infinite;
+.modal-state--error {
+  color: var(--color-danger);
 }
 
-@keyframes pop08-spin {
+.error-text {
+  margin: 0;
+}
+
+.spinner {
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--color-ams-border);
+  border-top-color: var(--color-brand-primary);
+  border-radius: 999px;
+  animation: spin 0.75s linear infinite;
+}
+
+@keyframes spin {
   to {
     transform: rotate(360deg);
   }
 }
 
-.info-card {
-  padding: 16px;
+.detail-card {
   background-color: #ffffff;
-  border: 1px solid var(--color-border, #d5e1ed);
-  border-radius: 10px;
+  border: 1px solid var(--color-ams-border);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
-.info-card__title {
-  margin: 0 0 12px;
-  font-size: 0.95rem;
+.detail-card__title {
+  margin: 0;
+  font-size: 16px;
   font-weight: 700;
-  color: #12284b;
+  color: var(--color-deep-ocean);
 }
 
-.info-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px 16px;
+.attendance-inputs-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 24px;
+  flex-wrap: wrap;
 }
 
-.info-field {
+.time-field {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
-.info-field__label {
-  font-size: 0.82rem;
+.time-field__label {
+  font-size: 13px;
   font-weight: 600;
-  color: var(--color-text-muted, #475569);
+  color: var(--color-deep-ocean);
 }
 
-.readonly-box {
-  width: 100%;
-  height: 36px;
-  padding: 0 10px;
-  border: 1px solid var(--color-border, #d5e1ed);
-  border-radius: var(--radius-sm, 6px);
-  background-color: #f4f7fb;
-  color: var(--color-text, #1e293b);
-  font-size: 0.9rem;
+.time-field__controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.time-separator {
+  font-weight: 700;
+  color: var(--color-ams-text);
+}
+
+.unit-label {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-ams-text);
+}
+
+.control-disabled {
+  background-color: var(--color-ams-surface);
+  border-color: var(--color-ams-border);
+  border-radius: 8px;
+  color: var(--color-ams-text);
+  font-variant-numeric: tabular-nums;
   cursor: default;
-  box-sizing: border-box;
+  caret-color: transparent;
+  opacity: 1;
 }
 
-.readonly-box:focus {
-  outline: none;
-}
-
-.readonly-box--center {
+.control-time {
+  width: 72px;
   text-align: center;
 }
 
-.tabular-nums {
+.control-break {
+  width: 76px;
+  text-align: center;
+}
+
+.section-divider {
+  margin: 0;
+  border: none;
+  border-top: 1px solid #edf2f7;
+}
+
+.kpi-row {
+  display: flex;
+  align-items: center;
+  gap: 48px;
+  flex-wrap: wrap;
+}
+
+.kpi-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.kpi-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.kpi-value {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.2;
   font-variant-numeric: tabular-nums;
 }
 
-.work-rows {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.kpi-value--regular {
+  color: var(--color-success);
 }
 
-.work-row {
-  display: grid;
-  grid-template-columns: 1.4fr 1.4fr 110px;
-  gap: 10px;
-  align-items: center;
-}
-
-.work-row--header {
-  font-size: 0.82rem;
-  font-weight: 600;
-  color: var(--color-text-muted, #475569);
-  padding: 0 2px;
-}
-
-.work-col-time {
-  text-align: center;
+.kpi-value--overtime {
+  color: var(--color-warning);
 }
 
 .empty-details {
-  padding: 16px;
+  padding: 20px 12px;
   text-align: center;
-  color: var(--color-text-muted, #64748b);
-  font-size: 0.9rem;
+  font-size: 14px;
+  color: var(--color-text-muted);
 }
 
-.detail-modal__footer {
+.detail-table th {
+  background-color: var(--color-ams-surface);
+  color: var(--color-deep-ocean);
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: none;
+  letter-spacing: 0;
+  border-bottom: 1px solid var(--color-ams-border);
+  white-space: nowrap;
+}
+
+.detail-table td {
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--color-ams-border);
+  vertical-align: middle;
+}
+
+.detail-table tbody tr:hover {
+  background-color: transparent;
+}
+
+.col-project {
+  min-width: 190px;
+}
+
+.col-task {
+  min-width: 170px;
+}
+
+.col-hour,
+.col-minute {
+  width: 84px;
+}
+
+.col-total {
+  width: 84px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.cell-subtotal {
+  font-weight: 700;
+  color: var(--color-deep-ocean);
+  font-variant-numeric: tabular-nums;
+}
+
+.total-effort-row {
   display: flex;
   justify-content: flex-end;
-  padding: 14px 24px;
-  border-top: 1px solid var(--color-border, #d5e1ed);
+}
+
+.total-effort-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 14px;
+  border-radius: 6px;
+  background-color: #ebf3fa;
+  color: var(--color-deep-ocean);
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding: 16px 24px;
+  border-top: 1px solid var(--color-ams-border);
+  background-color: #ffffff;
+  flex-shrink: 0;
 }
 </style>
