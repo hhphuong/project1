@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { projectApi } from '@/api/projectApi';
+import { type ProjectStatusFilter, statusToIsActive } from '@/stores/projectStore';
 import { ApiClientError } from '@/types/api';
 import type { ProjectSummary } from '@/types/project';
 
 /**
  * SCR-04: ô tìm kiếm dự án dạng combobox (autocomplete).
  * - Gõ -> sau 300ms gọi API-12 (size = 8) và hiện danh sách gợi ý (đã lọc theo quyền của user,
- *   và chỉ dự án mình quản lý khi `managedOnly` — bộ lọc `管理中`).
+ *   chỉ dự án mình quản lý khi `managedOnly` — bộ lọc `管理中`, và theo trạng thái `status`
+ *   — bộ lọc `状態`).
  * - Click / ↑↓ + Enter vào gợi ý -> emit `select` (màn cha chỉ hiện card của dự án đó).
  * - Enter khi không chọn gợi ý, hoặc bấm 🔍 -> emit `search` (màn cha lọc lưới card).
  * - Nút × hoặc xóa hết chữ -> emit `clear`.
@@ -18,12 +20,15 @@ interface Props {
   label?: string;
   /** Bộ lọc `管理中` đang bật -> chỉ gợi ý dự án currentUser là manager. */
   managedOnly?: boolean;
+  /** Bộ lọc `状態`: `all` = すべて, `active` = 稼働中, `ended` = 終了. */
+  status?: ProjectStatusFilter;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   maxLength: 100,
   label: 'プロジェクト名',
   managedOnly: false,
+  status: 'all',
 });
 
 const emit = defineEmits<{
@@ -51,9 +56,9 @@ const suggestedKeyword = ref<string>('');
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 let requestSeq = 0;
 
-// Đổi bộ lọc `すべて / 管理中` -> bỏ gợi ý cũ (đã tải theo phạm vi trước), lần focus / gõ sau sẽ tải lại.
+// Đổi bộ lọc `表示` / `状態` -> bỏ gợi ý cũ (đã tải theo bộ lọc trước), lần focus / gõ sau sẽ tải lại.
 watch(
-  () => props.managedOnly,
+  () => [props.managedOnly, props.status] as const,
   () => {
     requestSeq += 1;
     suggestions.value = [];
@@ -94,6 +99,7 @@ async function fetchSuggestions(keyword: string): Promise<void> {
     const result = await projectApi.getProjects({
       keyword,
       managedOnly: props.managedOnly || undefined,
+      isActive: statusToIsActive(props.status),
       // Cùng thứ tự với lưới card: dự án mới thêm đứng trước.
       sort: 'NEWEST',
       page: 1,
@@ -384,8 +390,8 @@ onBeforeUnmount(() => {
 }
 
 .project-search__label {
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 14px;
+  font-weight: 700;
   color: var(--color-deep-ocean);
   white-space: nowrap;
 }

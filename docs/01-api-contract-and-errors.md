@@ -288,7 +288,7 @@
 - **Role:** `MANAGER`, `STAFF`
 - **Query Params:**
   - `keyword`: `String` (tùy chọn, tối đa 100 ký tự) — trim, tìm `projectName LIKE %keyword%` không phân biệt hoa/thường (BE escape `%`, `_`). Rỗng = không lọc.
-  - `isActive`: `Boolean` (tùy chọn) — **không truyền = trả cả dự án đang hoạt động và đã kết thúc**; `true`/`false` để lọc theo trạng thái.
+  - `isActive`: `Boolean` (tùy chọn) — **không truyền = trả cả dự án đang hoạt động và đã kết thúc**; `true`/`false` để lọc theo trạng thái. Dùng cho bộ lọc `状態`（`すべて / 稼働中 / 終了`）trên `SCR-04` (cả `STAFF` và `MANAGER`; `すべて` = không truyền) và dropdown chấm công `BR-16` (`isActive=true`). Kết hợp **AND** với `keyword`, `memberOnly`, `managedOnly`.
   - `memberOnly`: `Boolean` (tùy chọn, mặc định `false`) — `true` = chỉ trả dự án mà currentUser đang là thành viên active (`project_members.deleted_at IS NULL`), **áp dụng cả với `MANAGER`**. Dùng cho dropdown chọn dự án khi chấm công (`POP-01`, `SCR-03`, `BR-16`), VD: `GET /projects?memberOnly=true&isActive=true&page=1&size=100`. `STAFF` luôn bị lọc theo thành viên dù không truyền.
   - `managedOnly`: `Boolean` (tùy chọn, mặc định `false`) — `true` = chỉ trả dự án mà currentUser là **manager active** (`project_members.is_manager = true AND deleted_at IS NULL`). Dùng cho bộ lọc `すべて / 管理中` trên `SCR-04` (chỉ hiện với `MANAGER`). Kết hợp được với `keyword`, `isActive`, `memberOnly`. `STAFF` truyền `true` -> danh sách rỗng (STAFF không là manager dự án), không báo lỗi.
   - `sort`: `CODE | NEWEST` (tùy chọn, mặc định `CODE`) — `CODE` = `projectCode ASC`; `NEWEST` = dự án mới thêm trước (`created_at DESC, project_id DESC`). `SCR-04` gửi `NEWEST`; dropdown chấm công (`memberOnly`) không truyền (giữ theo mã). Giá trị khác -> `400 VALIDATION_ERROR`.
