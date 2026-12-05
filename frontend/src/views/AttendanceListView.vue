@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { attendanceApi } from '@/api/attendanceApi';
+import AttendanceDetailModal from '@/components/attendance/AttendanceDetailModal.vue';
 import DailyLogModal from '@/components/attendance/DailyLogModal.vue';
 import MonthPickerPopover from '@/components/attendance/MonthPickerPopover.vue';
 import BaseButton from '@/components/common/BaseButton.vue';
@@ -55,7 +56,12 @@ const loading = ref<boolean>(false);
 // POP-01 modal state
 const isCreateModalOpen = ref<boolean>(false);
 
+// POP-08 modal state
+const isDetailModalOpen = ref<boolean>(false);
+const selectedDetailWorkDate = ref<string | null>(null);
+
 const accountName = computed<string>(() => authStore.user?.userName ?? '');
+const currentUserFullname = computed<string>(() => authStore.user?.fullname ?? '');
 const canShiftPrev = computed<boolean>(() => selectedMonth.value > minMonth);
 const canShiftNext = computed<boolean>(() => selectedMonth.value < maxMonth);
 
@@ -196,6 +202,23 @@ function handleEditRow(item: DailyLogItem): void {
   });
 }
 
+function handleOpenDetailModal(item: DailyLogItem): void {
+  if (item.dailyId === null) {
+    return;
+  }
+  selectedDetailWorkDate.value = item.workDate;
+  isDetailModalOpen.value = true;
+}
+
+function handleCloseDetailModal(): void {
+  isDetailModalOpen.value = false;
+  selectedDetailWorkDate.value = null;
+}
+
+async function handleDetailNotFound(): Promise<void> {
+  await fetchMonthlyLogs(currentPage.value);
+}
+
 onMounted(() => {
   void fetchMonthlyLogs(1);
 });
@@ -288,6 +311,7 @@ onMounted(() => {
               <td class="col-date cell-date">{{ formatMonthDay(item.workDate) }}</td>
               <td
                 class="col-dow"
+                :class="{ 'cell-dow--red': item.dayOfWeek === 'SUN' || item.dayType === 'HOLIDAY' }"
                 :title="item.dayType === 'HOLIDAY' && item.holidayName ? item.holidayName : undefined"
               >
                 {{ DAY_OF_WEEK_JP[item.dayOfWeek] ?? item.dayOfWeek }}
@@ -303,14 +327,23 @@ onMounted(() => {
                 {{ formatMinutesToHHmm(item.overtimeMinutes) }}
               </td>
               <td class="col-action">
-                <button
-                  v-if="item.dailyId !== null && item.canEdit"
-                  type="button"
-                  class="edit-btn"
-                  @click="handleEditRow(item)"
-                >
-                  修正
-                </button>
+                <div v-if="item.dailyId !== null" class="action-btn-group">
+                  <button
+                    type="button"
+                    class="detail-btn"
+                    @click="handleOpenDetailModal(item)"
+                  >
+                    詳細
+                  </button>
+                  <button
+                    v-if="item.canEdit"
+                    type="button"
+                    class="edit-btn"
+                    @click="handleEditRow(item)"
+                  >
+                    修正
+                  </button>
+                </div>
               </td>
             </tr>
           </tbody>
@@ -332,6 +365,15 @@ onMounted(() => {
       :open="isCreateModalOpen"
       @close="isCreateModalOpen = false"
       @saved="handleLogSaved"
+    />
+
+    <!-- POP-08: Daily Attendance Detail Modal (Read-only) -->
+    <AttendanceDetailModal
+      :open="isDetailModalOpen"
+      :work-date="selectedDetailWorkDate"
+      :fullname="currentUserFullname"
+      @close="handleCloseDetailModal"
+      @not-found="handleDetailNotFound"
     />
   </section>
 </template>
@@ -514,11 +556,23 @@ onMounted(() => {
   color: var(--color-text);
 }
 
+.cell-dow--red {
+  color: #dc2626;
+  font-weight: 600;
+}
+
+.action-btn-group {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.detail-btn,
 .edit-btn {
   padding: 5px 14px;
   border: 1px solid #b8d4f0;
   border-radius: var(--radius-sm);
-  background-color: transparent;
   color: #0055a0;
   font-size: 0.85rem;
   font-weight: 600;
@@ -526,8 +580,17 @@ onMounted(() => {
   transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
+.detail-btn {
+  background-color: #f4f9fe;
+}
+
+.edit-btn {
+  background-color: transparent;
+}
+
+.detail-btn:hover,
 .edit-btn:hover {
-  background-color: #eef6ff;
+  background-color: #e6f2fc;
   border-color: #0055a0;
 }
 
