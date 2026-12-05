@@ -228,15 +228,14 @@ onMounted(() => {
     <!-- Filter Card -->
     <div class="filter-card">
       <div class="filter-account">
-        <label for="scr02-account" class="filter-label">アカウント：</label>
-        <input
+        <span class="filter-label">アカウント：</span>
+        <div
           id="scr02-account"
-          type="text"
           class="account-readonly-input"
-          :value="accountName"
-          readonly
           aria-readonly="true"
-        />
+        >
+          {{ accountName }}
+        </div>
       </div>
 
       <div class="filter-month">
@@ -407,6 +406,8 @@ onMounted(() => {
 }
 
 .account-readonly-input {
+  display: flex;
+  align-items: center;
   min-width: 220px;
   height: 38px;
   padding: 0 12px;
@@ -416,6 +417,7 @@ onMounted(() => {
   color: var(--color-text);
   font-size: 0.92rem;
   cursor: default;
+  user-select: none;
 }
 
 .account-readonly-input:focus {
