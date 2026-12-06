@@ -540,6 +540,7 @@ onMounted(async () => {
   font-size: 0.85rem;
   font-weight: 700;
   text-align: left;
+  white-space: nowrap;
   border-bottom: 1px solid var(--color-ams-border);
 }
 
@@ -548,15 +549,15 @@ onMounted(async () => {
 }
 
 .col-code {
-  width: 14%;
+  width: 17%;
 }
 
 .col-name {
-  width: 28%;
+  width: 26%;
 }
 
 .col-hours {
-  width: 16%;
+  width: 14%;
 }
 
 .report-table tbody td {
