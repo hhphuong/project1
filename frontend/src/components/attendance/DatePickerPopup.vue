@@ -318,8 +318,6 @@ onBeforeUnmount(() => {
 
       <div class="calendar-footer">
         <div class="legend-group">
-          <span class="legend"><span class="legend-dot sat"></span>土曜</span>
-          <span class="legend"><span class="legend-dot sun"></span>日曜</span>
           <span class="legend"><span class="legend-dot national"></span>祝日</span>
           <span class="legend"><span class="legend-dot company"></span>会社休日</span>
         </div>
@@ -479,37 +477,48 @@ onBeforeUnmount(() => {
   background: #e2e8f0;
 }
 
-/* Thứ 7: Xanh dương */
+/* Thứ 7: Chữ xanh dương trên nền thoáng */
 .day-cell.saturday {
-  background: #e0f2fe;
+  background: transparent;
   color: #0284c7;
   font-weight: 600;
 }
 
-/* Chủ Nhật: Đỏ nhạt */
+.day-cell.saturday:hover:not(:disabled) {
+  background: #e0f2fe;
+}
+
+/* Chủ Nhật: Chữ đỏ trên nền thoáng (cột đầu tiên bên trái) */
 .day-cell.sunday {
-  background: #fee2e2;
+  background: transparent;
   color: #dc2626;
   font-weight: 600;
 }
 
-/* Ngày lễ Nhật Bản (祝日): Hồng đậm + chấm đỏ */
+.day-cell.sunday:hover:not(:disabled) {
+  background: #fee2e2;
+}
+
+/* Ngày lễ Nhật Bản (祝日 / 赤日): Khoanh tròn nền hồng đỏ + viền đỏ đậm + chấm đỏ */
 .day-cell.national-holiday {
   background: #ffe4e6;
   color: #be123c;
+  border: 1.5px solid #e11d48;
   font-weight: 700;
 }
 
-/* Ngày nghỉ công ty (会社休日): Vàng cam + chấm cam */
+/* Ngày nghỉ công ty (会社休日): Khoanh tròn nền vàng kem + viền cam + chấm cam */
 .day-cell.company-holiday {
   background: #fef3c7;
   color: #b45309;
+  border: 1.5px solid #f59e0b;
   font-weight: 700;
 }
 
 .day-cell.selected {
   background: var(--color-brand-primary);
   color: #ffffff;
+  border-color: var(--color-brand-primary);
   font-weight: 700;
 }
 
@@ -522,7 +531,7 @@ onBeforeUnmount(() => {
 }
 
 .holiday-dot.national {
-  background: #be123c;
+  background: #e11d48;
 }
 
 .holiday-dot.company {
@@ -538,7 +547,7 @@ onBeforeUnmount(() => {
 }
 
 .day-cell.disabled {
-  opacity: 0.42;
+  opacity: 0.48;
   cursor: not-allowed;
 }
 
@@ -635,19 +644,21 @@ onBeforeUnmount(() => {
 }
 
 .legend-dot.sat {
-  background: #38bdf8;
+  background: #0284c7;
 }
 
 .legend-dot.sun {
-  background: #f87171;
+  background: #dc2626;
 }
 
 .legend-dot.national {
-  background: #be123c;
+  background: #ffe4e6;
+  border: 1.5px solid #e11d48;
 }
 
 .legend-dot.company {
-  background: #f59e0b;
+  background: #fef3c7;
+  border: 1.5px solid #f59e0b;
 }
 
 .today-btn {
