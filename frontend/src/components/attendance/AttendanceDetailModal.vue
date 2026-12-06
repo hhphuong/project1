@@ -590,7 +590,8 @@ onBeforeUnmount(() => {
   border-radius: 8px;
   color: var(--color-ams-text);
   font-variant-numeric: tabular-nums;
-  cursor: not-allowed;
+  cursor: default;
+  caret-color: transparent;
   opacity: 1;
 }
 
