@@ -204,7 +204,20 @@ function selectCell(cell: CalendarCell) {
   isOpen.value = false;
 }
 
+const isTodayDisabled = computed(() => {
+  const todayIso = getTodayDateString();
+  const todayYm = todayIso.slice(0, 7);
+  // Nếu đang xem tháng khác thì giữ nút 今日 sáng để bấm nhảy nhanh về tháng hiện tại
+  if (currentYearMonthKey.value !== todayYm) {
+    return false;
+  }
+  const meta = monthDataMap.value[todayIso];
+  const registered = meta != null && meta.dailyId != null;
+  return registered || isDateLocked(todayIso);
+});
+
 async function selectToday() {
+  if (isTodayDisabled.value) return;
   const today = new Date();
   const todayIso = getTodayDateString();
   viewYear.value = today.getFullYear();
@@ -321,7 +334,14 @@ onBeforeUnmount(() => {
           <span class="legend"><span class="legend-dot national"></span>祝日</span>
           <span class="legend"><span class="legend-dot company"></span>会社休日</span>
         </div>
-        <button type="button" class="today-btn" @click="selectToday">今日</button>
+        <button
+          type="button"
+          class="today-btn"
+          :disabled="isTodayDisabled"
+          @click="selectToday"
+        >
+          今日
+        </button>
       </div>
     </div>
   </div>
@@ -673,7 +693,13 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
 }
 
-.today-btn:hover {
+.today-btn:hover:not(:disabled) {
   background: #eff6ff;
+}
+
+.today-btn:disabled {
+  color: var(--color-disabled);
+  cursor: not-allowed;
+  opacity: 0.6;
 }
 </style>
