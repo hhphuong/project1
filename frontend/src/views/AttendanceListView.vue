@@ -305,7 +305,12 @@ onMounted(() => {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="item in days" :key="item.workDate" :class="getRowClass(item)">
+            <tr
+              v-for="item in days"
+              :key="item.workDate"
+              :class="[...getRowClass(item), { 'attendance-row--clickable': item.dailyId !== null }]"
+              @click="handleViewDetail(item)"
+            >
               <td class="col-date cell-date">{{ formatMonthDay(item.workDate) }}</td>
               <td
                 class="col-dow"
@@ -328,7 +333,7 @@ onMounted(() => {
                   <button
                     type="button"
                     class="detail-btn"
-                    @click="handleViewDetail(item)"
+                    @click.stop="handleViewDetail(item)"
                   >
                     詳細
                   </button>
@@ -336,7 +341,7 @@ onMounted(() => {
                     v-if="item.canEdit"
                     type="button"
                     class="edit-btn"
-                    @click="handleEditRow(item)"
+                    @click.stop="handleEditRow(item)"
                   >
                     修正
                   </button>
@@ -527,6 +532,10 @@ onMounted(() => {
 
 .attendance-row {
   transition: background-color 0.12s ease;
+}
+
+.attendance-row--clickable {
+  cursor: pointer;
 }
 
 .attendance-row:hover {
