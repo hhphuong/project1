@@ -274,15 +274,15 @@ onBeforeUnmount(() => {
 .account-search__input {
   padding-left: 34px;
   padding-right: 34px;
-  border-color: var(--color-ams-border);
-  border-radius: 8px;
-  color: var(--color-ams-text);
-  font-size: 14px;
+  border-color: var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  font-size: var(--font-size-body);
   box-shadow: var(--shadow-sm);
 }
 
 .account-search__input:focus {
-  border-color: var(--color-brand-primary);
+  border-color: var(--color-primary);
 }
 
 .account-search__toggle {
@@ -317,9 +317,9 @@ onBeforeUnmount(() => {
   list-style: none;
   max-height: 260px;
   overflow-y: auto;
-  background-color: #ffffff;
-  border: 1px solid var(--color-ams-border);
-  border-radius: 8px;
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
   box-shadow: var(--shadow-lg);
 }
 
@@ -328,18 +328,18 @@ onBeforeUnmount(() => {
   align-items: baseline;
   gap: 6px;
   padding: 8px 12px;
-  font-size: 14px;
-  color: var(--color-ams-text);
+  font-size: var(--font-size-body);
+  color: var(--color-text);
   cursor: pointer;
 }
 
 .account-search__option.is-highlighted {
-  background-color: var(--color-ams-surface);
+  background-color: var(--color-bg);
 }
 
 .account-search__option.is-selected {
-  background-color: #e6f0fa;
-  color: var(--color-brand-primary);
+  background-color: var(--color-primary-soft);
+  color: var(--color-primary);
   font-weight: 600;
 }
 

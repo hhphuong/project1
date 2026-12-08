@@ -152,13 +152,13 @@ onBeforeUnmount(() => {
 
 .filter-select__trigger {
   width: 100%;
-  height: 38px;
+  height: var(--control-height);
   padding: 0 12px;
-  border: 1px solid var(--color-ams-border);
-  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
   background: var(--color-surface);
   color: var(--color-text);
-  font-size: 0.875rem;
+  font-size: var(--font-size-body);
   font-weight: 500;
   display: flex;
   align-items: center;
@@ -170,7 +170,7 @@ onBeforeUnmount(() => {
 
 .filter-select__trigger:hover:not(:disabled),
 .filter-select__trigger.is-open {
-  border-color: var(--color-brand-primary);
+  border-color: var(--color-primary);
   box-shadow: 0 0 0 3px rgba(0, 85, 160, 0.12);
 }
 
@@ -190,7 +190,7 @@ onBeforeUnmount(() => {
 
 .filter-select__chevron.rotated {
   transform: rotate(180deg);
-  color: var(--color-brand-primary);
+  color: var(--color-primary);
 }
 
 .filter-select__menu {
@@ -202,8 +202,8 @@ onBeforeUnmount(() => {
   width: max-content;
   max-width: 280px;
   background: var(--color-surface);
-  border: 1px solid var(--color-ams-border);
-  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
   box-shadow: var(--shadow-lg);
   overflow: hidden;
 }
@@ -216,14 +216,14 @@ onBeforeUnmount(() => {
 .filter-select__search {
   width: 100%;
   padding: 6px 10px;
-  border: 1px solid var(--color-ams-border);
-  border-radius: 5px;
-  font-size: 0.82rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-sm);
   outline: none;
 }
 
 .filter-select__search:focus {
-  border-color: var(--color-brand-primary);
+  border-color: var(--color-primary);
 }
 
 .filter-select__list {
@@ -240,19 +240,19 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 10px;
   padding: 8px 12px;
-  font-size: 0.85rem;
+  font-size: var(--font-size-body);
   color: var(--color-text);
   cursor: pointer;
   transition: background-color 0.12s ease;
 }
 
 .filter-select__item:hover {
-  background: #f1f5f9;
+  background: var(--color-bg);
 }
 
 .filter-select__item.is-selected {
-  background: #eaf3fb;
-  color: var(--color-brand-primary);
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
   font-weight: 700;
 }
 
@@ -263,7 +263,7 @@ onBeforeUnmount(() => {
 }
 
 .filter-select__sub {
-  font-size: 0.74rem;
+  font-size: var(--font-size-caption);
   color: var(--color-text-muted);
   font-weight: 400;
 }
@@ -271,14 +271,14 @@ onBeforeUnmount(() => {
 .filter-select__check {
   width: 16px;
   height: 16px;
-  color: var(--color-brand-primary);
+  color: var(--color-primary);
   flex-shrink: 0;
 }
 
 .filter-select__empty {
   padding: 12px;
   text-align: center;
-  font-size: 0.82rem;
+  font-size: var(--font-size-sm);
   color: var(--color-text-muted);
 }
 </style>

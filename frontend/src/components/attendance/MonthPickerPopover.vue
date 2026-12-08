@@ -295,12 +295,13 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 8px;
   min-width: 144px;
-  padding: 8px 14px;
-  border: 1px solid var(--color-ams-border);
-  border-radius: 8px;
-  background-color: #ffffff;
+  min-height: var(--control-height);
+  padding: 7px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
   color: var(--color-deep-ocean);
-  font-size: 14px;
+  font-size: var(--font-size-body);
   font-weight: 600;
   font-family: inherit;
   font-variant-numeric: tabular-nums;

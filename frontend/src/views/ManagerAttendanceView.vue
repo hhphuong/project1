@@ -243,7 +243,7 @@ onMounted(async () => {
         該当する勤怠データがありません
       </div>
 
-      <div v-else class="table-wrapper">
+      <div v-else class="table-container">
         <table class="data-table attendance-table">
           <thead>
             <tr>
@@ -318,20 +318,16 @@ onMounted(async () => {
 .manager-attendance {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  color: var(--color-ams-text);
+  gap: var(--space-4);
+  color: var(--color-text);
 }
 
 .filter-card {
-  background-color: #ffffff;
-  border: 1px solid var(--color-ams-border);
-  border-radius: var(--radius-lg);
-  padding: 20px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 16px;
+  gap: var(--space-4);
 }
 
 .filter-left {
@@ -343,36 +339,19 @@ onMounted(async () => {
 .filter-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 
-.table-card {
-  background-color: #ffffff;
-  border: 1px solid var(--color-ams-border);
-  border-radius: var(--radius-lg);
-  padding: 20px;
-}
-
-.attendance-table th {
-  background-color: var(--color-table-header);
-  color: var(--color-deep-ocean);
-  font-size: 14px;
-  font-weight: 700;
-  text-transform: none;
-  letter-spacing: 0;
-  white-space: nowrap;
-}
-
+.attendance-table th,
 .attendance-table td {
-  font-size: 14px;
-  color: var(--color-ams-text);
-  border-bottom: 1px solid var(--color-ams-border);
+  text-align: center;
+  white-space: nowrap;
 }
 
 .attendance-row {
   cursor: pointer;
-  transition: background-color 0.15s ease;
+  transition: background-color 0.12s ease;
 }
 
 .attendance-row--weekend {
@@ -407,39 +386,39 @@ onMounted(async () => {
   padding: 5px 14px;
   border: 1px solid var(--color-secondary);
   border-radius: var(--radius-sm);
-  background-color: #ffffff;
-  color: var(--color-brand-primary);
-  font-size: 13px;
+  background-color: var(--color-surface);
+  color: var(--color-primary);
+  font-size: var(--font-size-sm);
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .detail-link-btn:hover {
-  background-color: var(--color-brand-primary);
-  border-color: var(--color-brand-primary);
+  background-color: var(--color-primary);
+  border-color: var(--color-primary);
   color: #ffffff;
 }
 
 .state-box {
-  min-height: 180px;
+  min-height: 200px;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 10px;
-  font-size: 14px;
+  font-size: var(--font-size-body);
   color: var(--color-text-muted);
 }
 
 .state-box--empty {
-  color: var(--color-ams-text);
+  color: var(--color-text);
 }
 
 .spinner {
   width: 20px;
   height: 20px;
-  border: 2px solid var(--color-ams-border);
-  border-top-color: var(--color-brand-primary);
+  border: 2px solid var(--color-border);
+  border-top-color: var(--color-primary);
   border-radius: 999px;
   animation: spin 0.75s linear infinite;
 }

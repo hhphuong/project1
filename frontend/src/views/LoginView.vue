@@ -240,31 +240,13 @@ async function handleSubmit(): Promise<void> {
 </template>
 
 <style scoped>
-/*
- * Token Design System (docs/02-design-system.md) khai báo cục bộ cho màn Login,
- * vì main.css chung chưa được cập nhật. Các biến --color-* / --radius-* ở đây được
- * kế thừa xuống .form-input, .form-error và BaseButton bên trong trang.
- */
 .login-page {
-  --color-primary: #0055a0;
-  --color-primary-hover: #00447f;
-  --color-secondary: #438bc4;
-  --color-deep-ocean: #12284b;
-  --color-text: #334155;
-  --color-border: #d5e1ed;
-  --color-danger: #ef4444;
-  --color-surface: #ffffff;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --shadow-sm: 0 1px 2px rgba(18, 40, 75, 0.08);
-  --shadow-md: 0 2px 6px rgba(18, 40, 75, 0.1);
-
   display: flex;
   align-items: center;
   justify-content: center;
   min-height: 100vh;
   padding: 48px 16px;
-  font-family: 'Noto Sans JP', Arial, sans-serif;
+  font-family: var(--font-family-base);
   color: var(--color-text);
   background: linear-gradient(180deg, #e2edf8 0%, #f4f7fb 14%, #f4f7fb 100%);
 }
@@ -273,9 +255,9 @@ async function handleSubmit(): Promise<void> {
   width: 100%;
   max-width: 440px;
   padding: 36px 32px 32px;
-  background-color: #ffffff;
-  border: 1px solid #e6edf5;
-  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
   box-shadow: 0 4px 16px rgba(18, 40, 75, 0.08);
 }
 
@@ -295,7 +277,7 @@ async function handleSubmit(): Promise<void> {
 .login-title {
   margin: 0 0 28px;
   text-align: center;
-  font-size: 24px;
+  font-size: var(--font-size-h1);
   font-weight: 700;
   color: var(--color-deep-ocean);
 }
@@ -308,18 +290,18 @@ async function handleSubmit(): Promise<void> {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 14px;
+  font-size: var(--font-size-body);
   font-weight: 700;
   color: var(--color-deep-ocean);
 }
 
 .form-input {
   padding: 11px 14px;
-  font-size: 14px;
+  font-size: var(--font-size-body);
 }
 
 .form-input::placeholder {
-  color: #94a3b8;
+  color: var(--color-disabled);
 }
 
 .form-input.is-invalid {
@@ -328,7 +310,7 @@ async function handleSubmit(): Promise<void> {
 
 .form-error {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .password-field {
@@ -352,14 +334,14 @@ async function handleSubmit(): Promise<void> {
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: #94a3b8;
+  color: var(--color-disabled);
   cursor: pointer;
   transform: translateY(-50%);
 }
 
 .toggle-password:hover {
   color: var(--color-secondary);
-  background-color: #f1f6fb;
+  background-color: var(--color-primary-soft);
 }
 
 .toggle-password:focus-visible {
@@ -373,7 +355,7 @@ async function handleSubmit(): Promise<void> {
   justify-content: center;
   gap: 6px;
   margin: 4px 0 16px;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   text-align: center;
   color: var(--color-danger);
 }
@@ -385,7 +367,7 @@ async function handleSubmit(): Promise<void> {
 .login-form :deep(.base-btn) {
   min-height: 42px;
   margin-top: 4px;
-  font-size: 14px;
-  font-weight: 500;
+  font-size: var(--font-size-body);
+  font-weight: 600;
 }
 </style>

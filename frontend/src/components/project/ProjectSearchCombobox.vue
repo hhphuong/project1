@@ -403,11 +403,12 @@ onBeforeUnmount(() => {
 }
 
 .project-search__input {
+  height: var(--control-height);
   padding-right: 64px;
-  border-color: var(--color-ams-border);
-  border-radius: 8px;
-  background-color: #ffffff;
-  font-size: 14px;
+  border-color: var(--color-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  font-size: var(--font-size-body);
 }
 
 .project-search__input:focus {

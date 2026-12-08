@@ -648,7 +648,7 @@ onBeforeUnmount(() => {
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding: 20px 20px 0;
+  padding: 18px var(--space-6) 0;
   flex-shrink: 0;
 }
 
@@ -762,7 +762,7 @@ onBeforeUnmount(() => {
 
 /* Body: được co lại trong modal (min-height: 0) để danh sách thành viên tự cuộn. */
 .modal-body {
-  padding: 16px 20px 20px;
+  padding: var(--space-4) var(--space-6) var(--space-5);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -1074,10 +1074,10 @@ onBeforeUnmount(() => {
 .modal-footer {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 12px 20px;
-  border-top: 1px solid var(--color-ams-border);
-  background-color: var(--color-ams-surface);
+  gap: var(--space-2);
+  padding: 14px var(--space-6);
+  border-top: 1px solid var(--color-border);
+  background-color: var(--color-bg);
   flex-shrink: 0;
 }
 

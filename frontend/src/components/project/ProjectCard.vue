@@ -100,11 +100,11 @@ function handleOpen(): void {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  background-color: #ffffff;
-  border: 1px solid var(--color-ams-border);
-  border-top: 4px solid var(--color-brand-primary);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-top: 4px solid var(--color-primary);
   border-radius: var(--radius-lg);
-  box-shadow: 0 2px 6px rgba(18, 40, 75, 0.1);
+  box-shadow: var(--shadow-md);
   overflow: hidden;
   cursor: pointer;
   transition:
@@ -144,8 +144,8 @@ function handleOpen(): void {
   justify-content: center;
   width: var(--card-icon-size);
   height: var(--card-icon-size);
-  border-radius: 8px;
-  background-color: #ebf3fa;
+  border-radius: var(--radius-md);
+  background-color: var(--color-primary-soft);
   color: var(--color-deep-ocean);
 }
 

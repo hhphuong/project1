@@ -36,17 +36,17 @@ const TABS: TabDefinition[] = [
   },
   {
     mode: 'DEPARTMENT_TASK',
-    label: '部門・作業',
-    col1: '部門コード',
-    col2: '部門名',
+    label: '部署・作業',
+    col1: '部署コード',
+    col2: '部署名',
     col3: '作業コード',
     col4: '作業名',
   },
   {
     mode: 'DEPARTMENT_PROJECT',
-    label: '部門・プロジェクト',
-    col1: '部門コード',
-    col2: '部門名',
+    label: '部署・プロジェクト',
+    col1: '部署コード',
+    col2: '部署名',
     col3: 'プロジェクトコード',
     col4: 'プロジェクト名',
   },
@@ -371,52 +371,34 @@ onMounted(async () => {
 .scr06-page {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-4);
 }
 
 .report-card {
-  padding: 22px 24px 26px;
+  padding: var(--space-5);
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: var(--space-4);
 }
 
 .filter-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 18px 24px;
+  gap: var(--space-4) var(--space-6);
 }
 
 .filter-item {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .filter-label {
-  font-size: 0.875rem;
-  font-weight: 600;
+  font-size: var(--font-size-body);
+  font-weight: 700;
   color: var(--color-deep-ocean);
   white-space: nowrap;
-}
-
-.month-select {
-  height: 38px;
-  padding: 0 12px;
-  border: 1px solid var(--color-ams-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
-  color: var(--color-text);
-  font-size: 0.875rem;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.month-select:focus {
-  outline: none;
-  border-color: var(--color-brand-primary);
-  box-shadow: 0 0 0 3px rgba(0, 85, 160, 0.12);
 }
 
 .toolbar-row {
@@ -424,42 +406,44 @@ onMounted(async () => {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .mode-tabs {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 
 .mode-tab-btn {
+  min-height: var(--control-height);
   padding: 8px 16px;
-  border: 1px solid var(--color-ams-border);
-  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
   background: var(--color-surface);
-  color: var(--color-ams-text);
-  font-size: 0.85rem;
+  color: var(--color-text);
+  font-size: var(--font-size-body);
   font-weight: 600;
   cursor: pointer;
   transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
 .mode-tab-btn:hover:not(.is-active) {
-  background: #f1f5f9;
+  background: var(--color-bg);
+  border-color: var(--color-secondary);
 }
 
 .mode-tab-btn.is-active {
-  background: var(--color-brand-primary);
-  border-color: var(--color-brand-primary);
+  background: var(--color-primary);
+  border-color: var(--color-primary);
   color: #ffffff;
 }
 
 .toolbar-right {
   display: inline-flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   flex-wrap: wrap;
 }
 
@@ -467,23 +451,24 @@ onMounted(async () => {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  padding: 7px 14px;
-  border-radius: var(--radius-sm);
-  background: #eef5fc;
-  border: 1px solid #b8d8f2;
+  min-height: var(--control-height);
+  padding: 6px 14px;
+  border-radius: var(--radius-md);
+  background: var(--color-primary-soft);
+  border: 1px solid var(--color-border);
   color: var(--color-deep-ocean);
 }
 
 .summary-total-pill__label {
-  font-size: 0.82rem;
+  font-size: var(--font-size-sm);
   font-weight: 600;
-  color: var(--color-ams-text);
+  color: var(--color-text);
 }
 
 .summary-total-pill__value {
-  font-size: 1rem;
-  font-weight: 800;
-  color: var(--color-brand-primary);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--color-primary);
   font-variant-numeric: tabular-nums;
 }
 
@@ -491,19 +476,20 @@ onMounted(async () => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-height: var(--control-height);
   padding: 8px 16px;
-  border: 1px solid var(--color-ams-border);
-  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
   background: var(--color-surface);
   color: var(--color-deep-ocean);
-  font-size: 0.85rem;
+  font-size: var(--font-size-body);
   font-weight: 600;
   cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .csv-export-btn:hover {
-  background: #f8fafc;
+  background: var(--color-bg);
   border-color: var(--color-secondary);
 }
 
@@ -514,10 +500,10 @@ onMounted(async () => {
 
 .alert-error {
   padding: 10px 14px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background: var(--color-danger-bg);
   color: var(--color-danger);
-  font-size: 0.875rem;
+  font-size: var(--font-size-body);
   font-weight: 500;
 }
 
@@ -535,13 +521,13 @@ onMounted(async () => {
 
 .column-header-row th {
   background: var(--color-table-header);
-  color: var(--color-text);
-  padding: 12px 16px;
-  font-size: 0.85rem;
+  color: var(--color-deep-ocean);
+  padding: 12px 14px;
+  font-size: var(--font-size-body);
   font-weight: 700;
   text-align: left;
   white-space: nowrap;
-  border-bottom: 1px solid var(--color-ams-border);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .column-header-row th.col-hours {
@@ -561,10 +547,10 @@ onMounted(async () => {
 }
 
 .report-table tbody td {
-  padding: 12px 16px;
-  border-bottom: 1px solid #f1f5f9;
-  font-size: 0.88rem;
-  color: var(--color-ams-text);
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--color-border);
+  font-size: var(--font-size-body);
+  color: var(--color-text);
 }
 
 .report-table tbody tr:last-child td {
@@ -572,7 +558,7 @@ onMounted(async () => {
 }
 
 .report-table tbody tr:hover td {
-  background: #fafcfe;
+  background: rgba(0, 85, 160, 0.03);
 }
 
 .cell-code {
@@ -596,7 +582,6 @@ onMounted(async () => {
 .pagination-wrap {
   display: flex;
   justify-content: center;
-  padding-top: 4px;
 }
 </style>
 

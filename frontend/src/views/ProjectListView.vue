@@ -420,8 +420,8 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 16px;
-  margin-bottom: 16px;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
 }
 
 /* Ô tìm kiếm nằm dưới tiêu đề */
@@ -429,8 +429,8 @@ onMounted(() => {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12px 20px;
-  margin-bottom: 24px;
+  gap: var(--space-3) var(--space-5);
+  margin-bottom: var(--space-6);
 }
 
 /* Nhãn `表示` / `状態` + nút chuyển; nhãn cùng kiểu với nhãn `プロジェクト名` của ô tìm kiếm. */
@@ -442,30 +442,31 @@ onMounted(() => {
 
 /* Vạch ngăn mảnh giữa các nhóm lọc để tách bạch `表示` và `状態`. */
 .scope-filter--divided {
-  padding-left: 20px;
-  border-left: 1px solid var(--color-ams-border);
+  padding-left: var(--space-5);
+  border-left: 1px solid var(--color-border);
 }
 
 .scope-filter__label {
-  font-size: 14px;
+  font-size: var(--font-size-body);
   font-weight: 700;
   color: var(--color-deep-ocean);
   white-space: nowrap;
 }
 
 /*
- * Bộ lọc `すべて / 管理中` (segmented control): cao bằng ô tìm kiếm (~40px),
+ * Bộ lọc `すべて / 管理中` (segmented control): cao bằng ô tìm kiếm (~38px),
  * lựa chọn đang bật = nền xanh thương hiệu + chữ trắng để nhìn rõ.
  */
 .scope-toggle {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  height: 40px;
+  min-height: var(--control-height);
+  height: var(--control-height);
   padding: 3px;
-  border: 1px solid var(--color-ams-border);
-  border-radius: 8px;
-  background-color: #ffffff;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
   box-shadow: var(--shadow-sm);
 }
 
@@ -479,11 +480,11 @@ onMounted(() => {
   padding: 0 14px;
   white-space: nowrap;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--color-text-muted);
   font-family: inherit;
-  font-size: 14px;
+  font-size: var(--font-size-body);
   font-weight: 500;
   cursor: pointer;
   transition:
@@ -492,18 +493,18 @@ onMounted(() => {
 }
 
 .scope-toggle__option:hover:not(:disabled):not(.is-active) {
-  background-color: var(--color-ams-surface);
+  background-color: var(--color-bg);
   color: var(--color-deep-ocean);
 }
 
 .scope-toggle__option.is-active {
-  background-color: var(--color-brand-primary);
+  background-color: var(--color-primary);
   color: #ffffff;
   font-weight: 700;
 }
 
 .scope-toggle__option:focus-visible {
-  outline: 2px solid var(--color-brand-primary);
+  outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }
 
@@ -513,20 +514,9 @@ onMounted(() => {
 
 .page-title {
   margin: 0;
-  font-size: 24px;
+  font-size: var(--font-size-h1);
   font-weight: 700;
   color: var(--color-deep-ocean);
-}
-
-.page-header .create-btn {
-  padding: 9px 16px;
-  border-radius: 8px;
-  background-color: var(--color-brand-primary);
-  font-weight: 500;
-}
-
-.page-header .create-btn:hover:not(:disabled) {
-  background-color: var(--color-brand-primary-hover);
 }
 
 /* Grid 3 x 2 (6 card / trang); khoảng cách nới rộng dần trên màn lớn. */

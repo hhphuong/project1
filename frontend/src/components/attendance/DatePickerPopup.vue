@@ -355,15 +355,16 @@ onBeforeUnmount(() => {
 
 .date-input-trigger {
   width: 100%;
+  min-height: var(--control-height);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 9px 12px;
-  border: 1px solid var(--color-ams-border);
-  border-radius: var(--radius-sm);
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
   background: var(--color-surface);
   color: var(--color-text);
-  font-size: 0.925rem;
+  font-size: var(--font-size-body);
   font-weight: 600;
   cursor: pointer;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
@@ -371,12 +372,12 @@ onBeforeUnmount(() => {
 
 .date-input-trigger:hover:not(.disabled),
 .date-input-trigger.open {
-  border-color: var(--color-brand-primary);
+  border-color: var(--color-primary);
   box-shadow: 0 0 0 3px rgba(0, 85, 160, 0.12);
 }
 
 .date-input-trigger.disabled {
-  background: #f1f5f9;
+  background: var(--color-bg);
   color: var(--color-disabled);
   cursor: not-allowed;
 }

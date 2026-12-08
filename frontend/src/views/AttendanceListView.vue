@@ -226,7 +226,7 @@ onMounted(() => {
 <template>
   <section class="attendance-list-page">
     <!-- Filter Card -->
-    <div class="filter-card">
+    <div class="card filter-card">
       <div class="filter-account">
         <span class="filter-label">アカウント：</span>
         <div
@@ -280,18 +280,18 @@ onMounted(() => {
     </div>
 
     <!-- Content Area -->
-    <div v-if="loading" class="state-card">
+    <div v-if="loading" class="card state-card">
       <span class="loading-spinner" aria-hidden="true"></span>
       <span>読み込み中...</span>
     </div>
 
-    <div v-else-if="days.length === 0" class="state-card state-card--empty">
+    <div v-else-if="days.length === 0" class="card state-card state-card--empty">
       <p class="empty-message">該当する勤怠データがありません</p>
     </div>
 
-    <div v-else class="table-card">
-      <div class="table-scroll">
-        <table class="attendance-table">
+    <div v-else class="card table-card">
+      <div class="table-container">
+        <table class="data-table attendance-table">
           <thead>
             <tr>
               <th class="col-date">日付</th>
@@ -352,14 +352,13 @@ onMounted(() => {
         </table>
       </div>
 
-      <div v-if="pagination.totalPages >= 1" class="pagination-wrapper">
-        <BasePagination
-          :page="pagination.page"
-          :total-pages="pagination.totalPages"
-          :disabled="loading"
-          @update:page="handlePageChange"
-        />
-      </div>
+      <BasePagination
+        v-if="pagination.totalPages >= 1"
+        :page="pagination.page"
+        :total-pages="pagination.totalPages"
+        :disabled="loading"
+        @update:page="handlePageChange"
+      />
     </div>
 
     <!-- POP-01: Create Daily Log Modal -->
@@ -383,6 +382,7 @@ onMounted(() => {
 .attendance-list-page {
   display: flex;
   flex-direction: column;
+  gap: var(--space-4);
 }
 
 .filter-card {
@@ -390,11 +390,7 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 16px;
-  padding: 20px;
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
+  gap: var(--space-4);
 }
 
 .filter-account {
@@ -404,9 +400,9 @@ onMounted(() => {
 }
 
 .filter-label {
-  font-size: 0.9rem;
-  font-weight: 600;
-  color: var(--color-text);
+  font-size: var(--font-size-body);
+  font-weight: 700;
+  color: var(--color-deep-ocean);
   white-space: nowrap;
 }
 
@@ -414,13 +410,13 @@ onMounted(() => {
   display: flex;
   align-items: center;
   min-width: 220px;
-  height: 38px;
+  min-height: var(--control-height);
   padding: 0 12px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background-color: var(--color-surface-muted, #f4f7fb);
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg);
   color: var(--color-text);
-  font-size: 0.92rem;
+  font-size: var(--font-size-body);
   cursor: default;
   user-select: none;
 }
@@ -432,38 +428,36 @@ onMounted(() => {
 .filter-month {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .month-nav-btn {
-  height: 38px;
-  padding: 0 12px;
+  min-height: var(--control-height);
+  padding: 8px 14px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background-color: var(--color-surface);
-  color: var(--color-text);
-  font-size: 0.875rem;
-  font-weight: 500;
+  color: var(--color-deep-ocean);
+  font-size: var(--font-size-body);
+  font-weight: 600;
   cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .month-nav-btn:hover:not(:disabled) {
-  background-color: var(--color-surface-hover, #f0f5fa);
-  border-color: var(--color-primary);
-  color: var(--color-primary);
+  background-color: var(--color-bg);
+  border-color: var(--color-secondary);
 }
 
 .month-nav-btn:disabled {
-  color: var(--color-disabled, #94a3b8);
+  color: var(--color-disabled);
   cursor: not-allowed;
-  opacity: 0.65;
+  opacity: 0.6;
 }
 
 .action-bar {
   display: flex;
   justify-content: flex-end;
-  margin: 16px 0;
 }
 
 .state-card {
@@ -471,13 +465,14 @@ onMounted(() => {
   align-items: center;
   justify-content: center;
   gap: 10px;
-  min-height: 220px;
-  padding: 32px;
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
+  min-height: 200px;
+  padding: var(--space-8);
   color: var(--color-text-muted);
-  font-size: 0.95rem;
+  font-size: var(--font-size-body);
+}
+
+.state-card--empty {
+  color: var(--color-text);
 }
 
 .empty-message {
@@ -485,12 +480,12 @@ onMounted(() => {
 }
 
 .loading-spinner {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   border: 2px solid var(--color-border);
   border-top-color: var(--color-primary);
   border-radius: 50%;
-  animation: spin 0.7s linear infinite;
+  animation: spin 0.75s linear infinite;
 }
 
 @keyframes spin {
@@ -499,35 +494,10 @@ onMounted(() => {
   }
 }
 
-.table-card {
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-}
-
-.table-scroll {
-  overflow-x: auto;
-}
-
-.attendance-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.9rem;
-}
-
 .attendance-table th,
 .attendance-table td {
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--color-border);
   text-align: center;
   white-space: nowrap;
-}
-
-.attendance-table thead th {
-  background-color: var(--color-table-header, #f4f7fb);
-  color: var(--color-text);
-  font-weight: 600;
 }
 
 .attendance-row {
@@ -543,16 +513,17 @@ onMounted(() => {
 }
 
 .attendance-row--weekend {
-  background-color: #fffbeb;
+  background-color: var(--color-weekend-bg);
 }
 
 .attendance-row--holiday {
-  background-color: #fef2f2;
+  background-color: var(--color-holiday-bg);
 }
 
 .cell-date {
   font-weight: 700;
-  color: #12284b;
+  color: var(--color-deep-ocean);
+  font-variant-numeric: tabular-nums;
 }
 
 .tabular-nums {
@@ -561,38 +532,33 @@ onMounted(() => {
 
 .cell-overtime--active {
   font-weight: 700;
-  color: var(--color-text);
+  color: var(--color-warning);
 }
 
 .action-btn-group {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .detail-btn,
 .edit-btn {
   padding: 5px 14px;
-  border: 1px solid #b8d4f0;
+  border: 1px solid var(--color-secondary);
   border-radius: var(--radius-sm);
-  background-color: transparent;
-  color: #0055a0;
-  font-size: 0.85rem;
+  background-color: var(--color-surface);
+  color: var(--color-primary);
+  font-size: var(--font-size-sm);
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .detail-btn:hover,
 .edit-btn:hover {
-  background-color: #eef6ff;
-  border-color: #0055a0;
-}
-
-.pagination-wrapper {
-  display: flex;
-  justify-content: center;
-  padding: 16px;
+  background-color: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #ffffff;
 }
 </style>

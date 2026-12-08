@@ -1,36 +1,78 @@
 :root {
-  --color-bg: #f8fafc;
-  --color-surface: #ffffff;
-  --color-border: #e2e8f0;
-  --color-text: #0f172a;
-  --color-text-muted: #64748b;
-  --color-primary: #2563eb;
-  --color-primary-hover: #1d4ed8;
-  --color-danger: #dc2626;
-  --color-danger-hover: #b91c1c;
-  --color-success: #16a34a;
-  --color-success-bg: #dcfce7;
-  --color-danger-bg: #fee2e2;
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
-  --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
-  --color-brand-primary: #0055a0;
-  --color-brand-primary-hover: #004480;
+  /* Colors: Primary & Neutral (AMS Design System) */
+  --color-primary: #0055a0;
+  --color-primary-hover: #004480;
+  --color-primary-soft: #ebf3fa;
+  --color-brand-primary: var(--color-primary);
+  --color-brand-primary-hover: var(--color-primary-hover);
   --color-deep-ocean: #12284b;
   --color-secondary: #438bc4;
-  --color-table-header: #8cc1e9;
-  --color-accent-bg: #fff8e7;
-  --color-ams-border: #d5e1ed;
-  --color-ams-text: #334155;
+  --color-bg: #f7f9fc;
+  --color-surface: #ffffff;
   --color-ams-surface: #f7f9fc;
+  --color-border: #d5e1ed;
+  --color-ams-border: var(--color-border);
+  --color-divider: #edf2f7;
+  --color-text: #334155;
+  --color-ams-text: var(--color-text);
+  --color-text-muted: #64748b;
+  --color-table-header: #8cc1e9;
+  --color-table-header-soft: #eaf3fb;
+  --color-accent-bg: #fff8e7;
+
+  /* Colors: Semantic & Calendar */
+  --color-success: #10b981;
+  --color-success-text: #047857;
+  --color-success-bg: #dcfce7;
   --color-warning: #f59e0b;
+  --color-warning-bg: #fffbeb;
+  --color-danger: #ef4444;
+  --color-danger-hover: #dc2626;
+  --color-danger-bg: #fee2e2;
   --color-disabled: #94a3b8;
   --color-weekend-bg: #fffbeb;
   --color-holiday-bg: #fef2f2;
   --color-modal-overlay: rgba(18, 40, 75, 0.45);
+
+  /* Typography */
+  --font-family-base: 'Noto Sans JP', 'Hiragino Kaku Gothic ProN', 'Meiryo', Arial, sans-serif;
+  --font-size-h1: 24px;
+  --font-size-h2: 20px;
+  --font-size-modal-title: 18px;
+  --font-size-h3: 16px;
+  --font-size-body: 14px;
+  --font-size-sm: 13px;
+  --font-size-caption: 12px;
+
+  /* Spacing Scale (4px base) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+
+  /* Radius, Shadow & Controls */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
   --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-full: 999px;
+  --shadow-sm: 0 1px 2px rgba(18, 40, 75, 0.08);
+  --shadow-md: 0 2px 6px rgba(18, 40, 75, 0.1);
   --shadow-lg: 0 8px 24px rgba(18, 40, 75, 0.12);
+  --control-height: 38px;
+
+  /* Z-index layers */
+  --z-drawer-backdrop: 80;
+  --z-drawer: 90;
+  --z-modal: 100;
+  --z-modal-stacked: 110;
+  --z-confirm: 120;
+  --z-toast: 1000;
 }
 
 *,
@@ -41,10 +83,18 @@
 
 body {
   margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+  font-family: var(--font-family-base);
+  font-size: var(--font-size-body);
   background-color: var(--color-bg);
   color: var(--color-text);
   line-height: 1.5;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
 }
 
 a {
@@ -55,29 +105,29 @@ a {
 .container {
   max-width: 1120px;
   margin: 0 auto;
-  padding: 0 20px;
+  padding: 0 var(--space-5);
 }
 
 .card {
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
-  padding: 20px;
+  padding: var(--space-5);
 }
 
 .badge {
   display: inline-flex;
   align-items: center;
   padding: 2px 10px;
-  border-radius: 9999px;
-  font-size: 0.75rem;
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-caption);
   font-weight: 600;
 }
 
 .badge-success {
   background-color: var(--color-success-bg);
-  color: var(--color-success);
+  color: var(--color-success-text);
 }
 
 .badge-muted {
@@ -93,31 +143,33 @@ a {
 }
 
 .form-label {
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: var(--color-text);
+  font-size: var(--font-size-body);
+  font-weight: 700;
+  color: var(--color-deep-ocean);
 }
 
 .form-input,
 .form-textarea {
   width: 100%;
-  padding: 9px 12px;
+  min-height: var(--control-height);
+  padding: 8px 12px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  font-size: 0.925rem;
-  font-family: inherit;
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-body);
+  color: var(--color-text);
   background-color: var(--color-surface);
-  transition: border-color 0.15s ease;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .form-input:focus,
 .form-textarea:focus {
   outline: none;
   border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgba(0, 85, 160, 0.12);
 }
 
 .form-error {
-  font-size: 0.8rem;
+  font-size: var(--font-size-caption);
   color: var(--color-danger);
 }
 
@@ -125,10 +177,29 @@ a {
   overflow-x: auto;
 }
 
+.table-container {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  overflow-x: auto;
+  background-color: var(--color-surface);
+}
+
+.table-container .data-table thead tr:first-child th:first-child {
+  border-top-left-radius: calc(var(--radius-md) - 1px);
+}
+
+.table-container .data-table thead tr:first-child th:last-child {
+  border-top-right-radius: calc(var(--radius-md) - 1px);
+}
+
+.table-container .data-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
 .data-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.925rem;
+  font-size: var(--font-size-body);
 }
 
 .data-table th,
@@ -139,13 +210,18 @@ a {
 }
 
 .data-table th {
-  font-size: 0.8rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--color-text-muted);
-  background-color: #f8fafc;
+  font-size: var(--font-size-body);
+  font-weight: 700;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--color-deep-ocean);
+  background-color: var(--color-table-header);
+}
+
+.data-table td {
+  color: var(--color-text);
 }
 
 .data-table tbody tr:hover {
-  background-color: #f8fafc;
+  background-color: rgba(0, 85, 160, 0.03);
 }

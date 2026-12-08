@@ -140,11 +140,12 @@ function goToPage(target: number): void {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--color-ams-border);
-  border-radius: var(--radius-sm);
-  background-color: #ffffff;
-  color: var(--color-ams-text);
-  font-size: 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: var(--font-size-body);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   cursor: pointer;

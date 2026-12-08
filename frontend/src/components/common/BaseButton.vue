@@ -38,13 +38,25 @@ withDefaults(defineProps<Props>(), {
   align-items: center;
   justify-content: center;
   gap: 6px;
+  min-height: var(--control-height);
   padding: 8px 16px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   border: 1px solid transparent;
-  font-size: 0.875rem;
+  font-family: inherit;
+  font-size: var(--font-size-body);
   font-weight: 600;
+  line-height: 1.4;
   cursor: pointer;
-  transition: background-color 0.15s ease, opacity 0.15s ease;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    opacity 0.15s ease;
+}
+
+.base-btn:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 
 .base-btn--block {
@@ -67,13 +79,14 @@ withDefaults(defineProps<Props>(), {
 }
 
 .base-btn--secondary {
-  background-color: #ffffff;
+  background-color: var(--color-surface);
   border-color: var(--color-border);
-  color: var(--color-text);
+  color: var(--color-deep-ocean);
 }
 
 .base-btn--secondary:hover:not(:disabled) {
-  background-color: #f1f5f9;
+  background-color: var(--color-bg);
+  border-color: var(--color-secondary);
 }
 
 .base-btn--danger {

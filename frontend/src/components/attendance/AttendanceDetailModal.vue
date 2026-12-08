@@ -430,11 +430,11 @@ onBeforeUnmount(() => {
   max-height: 90vh;
   display: flex;
   flex-direction: column;
-  background-color: #ffffff;
-  border-radius: 16px;
+  background-color: var(--color-surface);
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
   overflow: hidden;
-  color: var(--color-ams-text);
+  color: var(--color-text);
 }
 
 .modal-header {
@@ -608,7 +608,7 @@ onBeforeUnmount(() => {
 .section-divider {
   margin: 0;
   border: none;
-  border-top: 1px solid #edf2f7;
+  border-top: 1px solid var(--color-divider);
 }
 
 .kpi-row {
@@ -653,13 +653,13 @@ onBeforeUnmount(() => {
 }
 
 .detail-table th {
-  background-color: var(--color-ams-surface);
+  background-color: var(--color-table-header-soft);
   color: var(--color-deep-ocean);
-  font-size: 13px;
+  font-size: var(--font-size-sm);
   font-weight: 700;
   text-transform: none;
   letter-spacing: 0;
-  border-bottom: 1px solid var(--color-ams-border);
+  border-bottom: 1px solid var(--color-border);
   white-space: nowrap;
 }
 
@@ -707,10 +707,10 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   padding: 6px 14px;
-  border-radius: 6px;
-  background-color: #ebf3fa;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-primary-soft);
   color: var(--color-deep-ocean);
-  font-size: 14px;
+  font-size: var(--font-size-body);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -718,9 +718,9 @@ onBeforeUnmount(() => {
 .modal-footer {
   display: flex;
   justify-content: flex-end;
-  padding: 16px 24px;
-  border-top: 1px solid var(--color-ams-border);
-  background-color: #ffffff;
+  padding: 14px var(--space-6);
+  border-top: 1px solid var(--color-border);
+  background-color: var(--color-bg);
   flex-shrink: 0;
 }
 </style>

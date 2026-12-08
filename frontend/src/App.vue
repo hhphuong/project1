@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { RouterView, useRoute } from 'vue-router';
 import AppHeader from '@/components/common/AppHeader.vue';
 import AppSidebar from '@/components/common/AppSidebar.vue';
@@ -10,6 +10,51 @@ const route = useRoute();
 
 // Route có meta.layout = 'blank' (VD: /login) không hiển thị sidebar/khung chung.
 const isBlankLayout = computed(() => route.meta.layout === 'blank');
+
+const isSidebarOpen = ref(false);
+let mediaQueryList: MediaQueryList | null = null;
+
+function closeSidebar(): void {
+  isSidebarOpen.value = false;
+}
+
+function toggleSidebar(): void {
+  isSidebarOpen.value = !isSidebarOpen.value;
+}
+
+function handleEscapeKey(event: KeyboardEvent): void {
+  if (event.key === 'Escape' && isSidebarOpen.value) {
+    closeSidebar();
+  }
+}
+
+function handleMediaChange(event: MediaQueryListEvent): void {
+  if (!event.matches) {
+    closeSidebar();
+  }
+}
+
+watch(
+  () => route.fullPath,
+  () => {
+    closeSidebar();
+  },
+);
+
+onMounted(() => {
+  document.addEventListener('keydown', handleEscapeKey);
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    mediaQueryList = window.matchMedia('(max-width: 1024px)');
+    mediaQueryList.addEventListener('change', handleMediaChange);
+  }
+});
+
+onBeforeUnmount(() => {
+  document.removeEventListener('keydown', handleEscapeKey);
+  if (mediaQueryList) {
+    mediaQueryList.removeEventListener('change', handleMediaChange);
+  }
+});
 </script>
 
 <template>
@@ -17,9 +62,15 @@ const isBlankLayout = computed(() => route.meta.layout === 'blank');
     <RouterView v-if="isBlankLayout" />
 
     <div v-else class="app-layout">
-      <AppSidebar />
+      <div
+        v-if="isSidebarOpen"
+        class="sidebar-backdrop"
+        aria-hidden="true"
+        @click="closeSidebar"
+      />
+      <AppSidebar :open="isSidebarOpen" @close="closeSidebar" />
       <div class="app-content">
-        <AppHeader />
+        <AppHeader :sidebar-open="isSidebarOpen" @toggle-sidebar="toggleSidebar" />
         <main class="app-main">
           <RouterView />
         </main>
@@ -55,8 +106,28 @@ const isBlankLayout = computed(() => route.meta.layout === 'blank');
 .app-main {
   flex: 1;
   min-width: 0;
-  padding: 28px 24px 48px;
-  background-color: var(--color-ams-surface);
+  padding: var(--space-6) var(--space-6) 40px;
+  background-color: var(--color-bg);
+}
+
+.sidebar-backdrop {
+  display: none;
+}
+
+@media (max-width: 1024px) {
+  .sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-drawer-backdrop);
+    background-color: var(--color-modal-overlay);
+  }
+}
+
+@media (max-width: 640px) {
+  .app-main {
+    padding: var(--space-4) var(--space-3) var(--space-8);
+  }
 }
 
 .toast-container {
@@ -66,21 +137,21 @@ const isBlankLayout = computed(() => route.meta.layout === 'blank');
   display: flex;
   flex-direction: column;
   gap: 10px;
-  z-index: 1000;
+  z-index: var(--z-toast);
 }
 
 .toast {
   padding: 12px 16px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   box-shadow: var(--shadow-md);
-  font-size: 0.9rem;
+  font-size: var(--font-size-body);
   font-weight: 500;
   cursor: pointer;
 }
 
 .toast--success {
   background-color: var(--color-success-bg);
-  color: var(--color-success);
+  color: var(--color-success-text);
   border: 1px solid #bbf7d0;
 }
 

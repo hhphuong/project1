@@ -17,12 +17,25 @@ interface ResolvedNavItem extends NavItem {
   available: boolean;
 }
 
-// Thứ tự & role theo docs/02-design-system.md (Sidebar theo Role).
+withDefaults(
+  defineProps<{
+    open?: boolean;
+  }>(),
+  {
+    open: false,
+  },
+);
+
+const emit = defineEmits<{
+  (e: 'close'): void;
+}>();
+
+// Thứ tự & role: MANAGER (1. List của mình -> 2. List nhân viên -> 3. Project -> 4. Thống kê); STAFF giữ nguyên.
 const NAV_ITEMS: NavItem[] = [
   { label: '勤怠一覧', to: '/daily-logs', roles: ['STAFF', 'MANAGER'] },
-  { label: '工数集計', to: '/reports/man-hours', roles: ['MANAGER'] },
-  { label: 'プロジェクト', to: '/projects', roles: ['STAFF', 'MANAGER'] },
   { label: '社員勤怠情報', to: '/manager/attendance', roles: ['MANAGER'] },
+  { label: 'プロジェクト', to: '/projects', roles: ['STAFF', 'MANAGER'] },
+  { label: '工数集計', to: '/reports/man-hours', roles: ['MANAGER'] },
 ];
 
 const router = useRouter();
@@ -56,7 +69,7 @@ async function handleLogout(): Promise<void> {
 </script>
 
 <template>
-  <aside class="sidebar">
+  <aside :class="['sidebar', { 'sidebar--open': open }]">
     <div class="sidebar__brand">
       <span class="sidebar__logo" aria-hidden="true">
         <svg
@@ -74,11 +87,38 @@ async function handleLogout(): Promise<void> {
         </svg>
       </span>
       <span class="sidebar__title">勤怠管理</span>
+      <button
+        type="button"
+        class="sidebar__close-btn"
+        aria-label="メニューを閉じる"
+        title="閉じる"
+        @click="emit('close')"
+      >
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
+      </button>
     </div>
 
     <nav class="sidebar__nav" aria-label="メインメニュー">
       <template v-for="item in navItems" :key="item.to">
-        <RouterLink v-if="item.available" :to="item.to" class="sidebar__link">
+        <RouterLink
+          v-if="item.available"
+          :to="item.to"
+          class="sidebar__link"
+          @click="emit('close')"
+        >
           {{ item.label }}
         </RouterLink>
         <span
@@ -156,6 +196,28 @@ async function handleLogout(): Promise<void> {
 .sidebar__title {
   font-size: 16px;
   font-weight: 700;
+  flex: 1;
+}
+
+.sidebar__close-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: rgba(255, 255, 255, 0.8);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.sidebar__close-btn:hover {
+  background-color: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
 }
 
 .sidebar__nav {
@@ -208,5 +270,27 @@ async function handleLogout(): Promise<void> {
 .sidebar__logout:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+@media (max-width: 1024px) {
+  .sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    z-index: var(--z-drawer);
+    transform: translateX(-100%);
+    transition: transform 0.22s ease;
+    box-shadow: none;
+  }
+
+  .sidebar.sidebar--open {
+    transform: translateX(0);
+    box-shadow: var(--shadow-lg);
+  }
+
+  .sidebar__close-btn {
+    display: inline-flex;
+  }
 }
 </style>

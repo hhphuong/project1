@@ -370,8 +370,8 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 20px 20px 16px;
-  border-bottom: 1px solid var(--color-ams-border);
+  padding: 18px var(--space-6);
+  border-bottom: 1px solid var(--color-border);
   flex-shrink: 0;
 }
 
@@ -388,15 +388,15 @@ onBeforeUnmount(() => {
   justify-content: center;
   width: 36px;
   height: 36px;
-  border-radius: 8px;
-  background-color: #ebf3fa;
+  border-radius: var(--radius-md);
+  background-color: var(--color-primary-soft);
   color: var(--color-deep-ocean);
   flex-shrink: 0;
 }
 
 .modal-title {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--font-size-modal-title);
   font-weight: 700;
   color: var(--color-deep-ocean);
 }
@@ -405,19 +405,19 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--color-disabled);
+  color: var(--color-text-muted);
   cursor: pointer;
   flex-shrink: 0;
 }
 
 .modal-close-btn:hover:not(:disabled) {
-  background-color: var(--color-ams-surface);
-  color: var(--color-ams-text);
+  background-color: var(--color-bg);
+  color: var(--color-deep-ocean);
 }
 
 .modal-close-btn:disabled {
@@ -427,7 +427,7 @@ onBeforeUnmount(() => {
 
 /* Body: không đặt overflow để dropdown của ô chọn không bị cắt. */
 .modal-body {
-  padding: 20px;
+  padding: var(--space-5) var(--space-6);
 }
 
 .field {
@@ -485,25 +485,15 @@ onBeforeUnmount(() => {
 .modal-footer {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
-  padding: 12px 20px;
-  border-top: 1px solid var(--color-ams-border);
-  background-color: var(--color-ams-surface);
+  gap: var(--space-2);
+  padding: 14px var(--space-6);
+  border-top: 1px solid var(--color-border);
+  background-color: var(--color-bg);
   border-radius: 0 0 var(--radius-lg) var(--radius-lg);
   flex-shrink: 0;
 }
 
-.modal-footer .submit-btn {
-  border-radius: 8px;
-  background-color: var(--color-brand-primary);
-  font-weight: 500;
-}
-
 .submit-count {
   font-variant-numeric: tabular-nums;
-}
-
-.modal-footer .submit-btn:hover:not(:disabled) {
-  background-color: var(--color-brand-primary-hover);
 }
 </style>
