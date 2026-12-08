@@ -17,12 +17,19 @@ import {
   TASK_HOUR_OPTIONS,
 } from '@/utils/attendanceTime';
 
+interface LegacyProjectOption {
+  projectId: number;
+  projectCode: string;
+  projectName: string;
+}
+
 interface TaskRow {
   uid: number;
   projectId: number | '';
   taskId: number | '';
   hours: number;
   minutes: number;
+  legacyProject?: LegacyProjectOption | null;
 }
 
 const route = useRoute();
@@ -101,6 +108,7 @@ function createEmptyRow(): TaskRow {
     taskId: '',
     hours: 0,
     minutes: 0,
+    legacyProject: null,
   };
 }
 
@@ -137,13 +145,23 @@ async function loadScreenData() {
     form.breakMinutes = detailRes.breakMinutes ?? 0;
 
     if (detailRes.details && detailRes.details.length > 0) {
-      form.rows = detailRes.details.map((d) => ({
-        uid: nextRowUid++,
-        projectId: d.projectId,
-        taskId: d.taskId,
-        hours: Math.floor(d.effortMinutes / 60),
-        minutes: d.effortMinutes % 60,
-      }));
+      form.rows = detailRes.details.map((d) => {
+        const isInActiveList = projects.value.some((p) => p.projectId === d.projectId);
+        return {
+          uid: nextRowUid++,
+          projectId: d.projectId,
+          taskId: d.taskId,
+          hours: Math.floor(d.effortMinutes / 60),
+          minutes: d.effortMinutes % 60,
+          legacyProject: isInActiveList
+            ? null
+            : {
+                projectId: d.projectId,
+                projectCode: d.projectCode || '',
+                projectName: d.projectName || '',
+              },
+        };
+      });
     } else {
       form.rows = [createEmptyRow()];
     }
@@ -184,6 +202,54 @@ const isEffortMatched = computed(
 );
 
 const canAddRow = computed(() => !isLocked.value && form.rows.length < 20);
+const COMMON_PROJECT_CODE = 'COMMON';
+
+function getAvailableProjectsForRow(row: TaskRow): LegacyProjectOption[] {
+  if (
+    row.legacyProject &&
+    !projects.value.some((p) => p.projectId === row.legacyProject!.projectId)
+  ) {
+    return [row.legacyProject, ...projects.value];
+  }
+  return projects.value;
+}
+
+function isCommonProject(projectId: number | '', row?: TaskRow): boolean {
+  if (projectId === '') return false;
+  const proj = projects.value.find((p) => p.projectId === projectId);
+  if (proj) {
+    return proj.projectCode?.toUpperCase() === COMMON_PROJECT_CODE;
+  }
+  if (row?.legacyProject && row.legacyProject.projectId === projectId) {
+    return row.legacyProject.projectCode?.toUpperCase() === COMMON_PROJECT_CODE;
+  }
+  return false;
+}
+
+function getAvailableTasksForRow(row: TaskRow): TaskOption[] {
+  if (row.projectId === '') return [];
+  const common = isCommonProject(row.projectId, row);
+  const filtered = tasks.value.filter((t) => Boolean(t.isCommon) === common);
+  if (row.taskId !== '' && !filtered.some((t) => t.taskId === row.taskId)) {
+    const existingTask = tasks.value.find((t) => t.taskId === row.taskId);
+    if (existingTask) {
+      return [existingTask, ...filtered];
+    }
+  }
+  return filtered;
+}
+
+function onProjectChange(row: TaskRow) {
+  if (row.projectId === '') {
+    row.taskId = '';
+    return;
+  }
+  const common = isCommonProject(row.projectId, row);
+  const selectedTask = tasks.value.find((t) => t.taskId === row.taskId);
+  if (!selectedTask || Boolean(selectedTask.isCommon) !== common) {
+    row.taskId = '';
+  }
+}
 
 function addRow() {
   if (!canAddRow.value) return;
@@ -247,6 +313,13 @@ function validateBeforeSubmit(): string | null {
     const effort = row.hours * 60 + row.minutes;
     if (!row.projectId || !row.taskId) {
       return `${i + 1}行目のプロジェクトと作業を選択してください。`;
+    }
+    const selectedTask = tasks.value.find((t) => t.taskId === row.taskId);
+    const commonProj = isCommonProject(row.projectId, row);
+    if (selectedTask && Boolean(selectedTask.isCommon) !== commonProj) {
+      return commonProj
+        ? `${i + 1}行目の共通プロジェクトには共通作業を選択してください。`
+        : `${i + 1}行目の通常プロジェクトには部門作業を選択してください。`;
     }
     if (effort <= 0 || effort > 1440 || effort % 10 !== 0) {
       return `${i + 1}行目の作業時間は0:10〜24:00（10分単位）で入力してください。`;
@@ -433,9 +506,14 @@ async function handleSubmit() {
                     class="select-input full-width"
                     :class="{ 'is-placeholder': row.projectId === '' }"
                     :disabled="isLocked || submitting"
+                    @change="onProjectChange(row)"
                   >
                     <option value="" disabled>選択してください</option>
-                    <option v-for="proj in projects" :key="proj.projectId" :value="proj.projectId">
+                    <option
+                      v-for="proj in getAvailableProjectsForRow(row)"
+                      :key="proj.projectId"
+                      :value="proj.projectId"
+                    >
                       {{ proj.projectName }}
                     </option>
                   </select>
@@ -445,10 +523,12 @@ async function handleSubmit() {
                     v-model="row.taskId"
                     class="select-input full-width"
                     :class="{ 'is-placeholder': row.taskId === '' }"
-                    :disabled="isLocked || submitting"
+                    :disabled="isLocked || submitting || row.projectId === ''"
                   >
-                    <option value="" disabled>選択してください</option>
-                    <option v-for="t in tasks" :key="t.taskId" :value="t.taskId">
+                    <option value="" disabled>
+                      {{ row.projectId === '' ? 'プロジェクトを先に選択' : '選択してください' }}
+                    </option>
+                    <option v-for="t in getAvailableTasksForRow(row)" :key="t.taskId" :value="t.taskId">
                       {{ t.taskName }}
                     </option>
                   </select>
@@ -520,7 +600,7 @@ async function handleSubmit() {
           :disabled="isLocked || submitting"
           @click="handleSubmit"
         >
-          {{ submitting ? '更新中...' : '登録' }}
+          {{ submitting ? '更新中...' : '更新' }}
         </button>
       </div>
     </template>

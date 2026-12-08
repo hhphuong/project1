@@ -202,6 +202,31 @@ const isEffortMatched = computed(
 );
 
 const canAddRow = computed(() => form.rows.length < 20);
+const COMMON_PROJECT_CODE = 'COMMON';
+
+function isCommonProject(projectId: number | ''): boolean {
+  if (projectId === '') return false;
+  const proj = projects.value.find((p) => p.projectId === projectId);
+  return proj?.projectCode?.toUpperCase() === COMMON_PROJECT_CODE;
+}
+
+function getAvailableTasksForRow(row: TaskRow): TaskOption[] {
+  if (row.projectId === '') return [];
+  const common = isCommonProject(row.projectId);
+  return tasks.value.filter((t) => Boolean(t.isCommon) === common);
+}
+
+function onProjectChange(row: TaskRow) {
+  if (row.projectId === '') {
+    row.taskId = '';
+    return;
+  }
+  const common = isCommonProject(row.projectId);
+  const selectedTask = tasks.value.find((t) => t.taskId === row.taskId);
+  if (!selectedTask || Boolean(selectedTask.isCommon) !== common) {
+    row.taskId = '';
+  }
+}
 
 function addRow() {
   if (!canAddRow.value) return;
@@ -250,6 +275,13 @@ function validateBeforeSubmit(): string | null {
     const effort = row.hours * 60 + row.minutes;
     if (!row.projectId || !row.taskId) {
       return `${i + 1}行目のプロジェクトと作業を選択してください。`;
+    }
+    const selectedTask = tasks.value.find((t) => t.taskId === row.taskId);
+    const commonProj = isCommonProject(row.projectId);
+    if (selectedTask && Boolean(selectedTask.isCommon) !== commonProj) {
+      return commonProj
+        ? `${i + 1}行目の共通プロジェクトには共通作業を選択してください。`
+        : `${i + 1}行目の通常プロジェクトには部門作業を選択してください。`;
     }
     if (effort <= 0 || effort > 1440 || effort % 10 !== 0) {
       return `${i + 1}行目の作業時間は0:10〜24:00（10分単位）で入力してください。`;
@@ -438,6 +470,7 @@ async function handleSubmit() {
                         v-model="row.projectId"
                         class="select-input full-width"
                         :class="{ 'is-placeholder': row.projectId === '' }"
+                        @change="onProjectChange(row)"
                       >
                         <option value="" disabled>選択してください</option>
                         <option
@@ -454,9 +487,12 @@ async function handleSubmit() {
                         v-model="row.taskId"
                         class="select-input full-width"
                         :class="{ 'is-placeholder': row.taskId === '' }"
+                        :disabled="row.projectId === ''"
                       >
-                        <option value="" disabled>選択してください</option>
-                        <option v-for="t in tasks" :key="t.taskId" :value="t.taskId">
+                        <option value="" disabled>
+                          {{ row.projectId === '' ? 'プロジェクトを先に選択' : '選択してください' }}
+                        </option>
+                        <option v-for="t in getAvailableTasksForRow(row)" :key="t.taskId" :value="t.taskId">
                           {{ t.taskName }}
                         </option>
                       </select>

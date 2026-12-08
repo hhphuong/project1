@@ -7,6 +7,7 @@ import com.project.app.dto.request.DailyLogDetailRequest;
 import com.project.app.dto.request.UpdateDailyLogRequest;
 import com.project.app.dto.response.DailyLogSaveResponse;
 import com.project.app.entity.DailyLog;
+import com.project.app.entity.DailyLogDetail;
 import com.project.app.entity.Project;
 import com.project.app.entity.ProjectMember;
 import com.project.app.entity.ProjectMemberId;
@@ -293,6 +294,184 @@ class DailyLogCreateUpdateServiceTest {
                     BusinessException be = (BusinessException) ex;
                     assertThat(be.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
                     assertThat(be.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN_ACCESS);
+                });
+    }
+
+    @Test
+    void createDailyLog_commonProjectWithCommonTask_shouldSucceed() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(staff);
+        when(dailyLogRepository.existsByUserIdAndWorkDateAndDeletedAtIsNull(any(), any())).thenReturn(false);
+        when(projectMemberRepository.findByIdUserIdAndDeletedAtIsNull(staff.userId()))
+                .thenReturn(List.of(ProjectMember.builder().id(new ProjectMemberId(99L, staff.userId())).build()));
+        when(projectRepository.findByProjectIdInAndDeletedAtIsNull(anyCollection()))
+                .thenReturn(List.of(Project.builder().projectId(99L).projectCode("COMMON").projectName("社内共通").isActive(true).build()));
+        when(taskRepository.findByTaskIdInAndDeletedAtIsNull(anyCollection()))
+                .thenReturn(List.of(Task.builder().taskId(91L).taskCode("91").taskName("朝礼").departmentId(null).build()));
+        when(dailyLogRepository.save(any(DailyLog.class))).thenAnswer(inv -> {
+            DailyLog entity = inv.getArgument(0);
+            entity.setDailyId(110L);
+            return entity;
+        });
+        when(dailyLogDetailRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        String today = LocalDate.now(APP_ZONE).toString();
+        DailyLogSaveResponse res = dailyLogService.createDailyLog(CreateDailyLogRequest.builder()
+                .workDate(today)
+                .checkInTime("09:00")
+                .checkOutTime("10:00")
+                .breakMinutes(0)
+                .details(List.of(DailyLogDetailRequest.builder().projectId(99L).taskId(91L).effortMinutes(60).build()))
+                .build());
+
+        assertThat(res.getDailyId()).isEqualTo(110L);
+        assertThat(res.getActualMinutes()).isEqualTo(60);
+    }
+
+    @Test
+    void createDailyLog_normalProjectWithCommonTask_shouldThrow400ValidationError() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(staff);
+        when(dailyLogRepository.existsByUserIdAndWorkDateAndDeletedAtIsNull(any(), any())).thenReturn(false);
+        when(projectMemberRepository.findByIdUserIdAndDeletedAtIsNull(staff.userId()))
+                .thenReturn(List.of(ProjectMember.builder().id(new ProjectMemberId(10L, staff.userId())).build()));
+        when(projectRepository.findByProjectIdInAndDeletedAtIsNull(anyCollection()))
+                .thenReturn(List.of(Project.builder().projectId(10L).projectCode("KK005").projectName("NHK").isActive(true).build()));
+        when(taskRepository.findByTaskIdInAndDeletedAtIsNull(anyCollection()))
+                .thenReturn(List.of(Task.builder().taskId(91L).taskCode("91").taskName("朝礼").departmentId(null).build()));
+
+        String today = LocalDate.now(APP_ZONE).toString();
+        assertThatThrownBy(() -> dailyLogService.createDailyLog(CreateDailyLogRequest.builder()
+                .workDate(today)
+                .checkInTime("09:00")
+                .checkOutTime("10:00")
+                .breakMinutes(0)
+                .details(List.of(DailyLogDetailRequest.builder().projectId(10L).taskId(91L).effortMinutes(60).build()))
+                .build()))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(be.getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR);
+                });
+    }
+
+    @Test
+    void createDailyLog_commonProjectWithDepartmentTask_shouldThrow400ValidationError() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(staff);
+        when(dailyLogRepository.existsByUserIdAndWorkDateAndDeletedAtIsNull(any(), any())).thenReturn(false);
+        when(projectMemberRepository.findByIdUserIdAndDeletedAtIsNull(staff.userId()))
+                .thenReturn(List.of(ProjectMember.builder().id(new ProjectMemberId(99L, staff.userId())).build()));
+        when(projectRepository.findByProjectIdInAndDeletedAtIsNull(anyCollection()))
+                .thenReturn(List.of(Project.builder().projectId(99L).projectCode("COMMON").projectName("社内共通").isActive(true).build()));
+        when(taskRepository.findByTaskIdInAndDeletedAtIsNull(anyCollection()))
+                .thenReturn(List.of(Task.builder().taskId(1L).taskCode("10").taskName("要件確認・設計").departmentId(1).build()));
+
+        String today = LocalDate.now(APP_ZONE).toString();
+        assertThatThrownBy(() -> dailyLogService.createDailyLog(CreateDailyLogRequest.builder()
+                .workDate(today)
+                .checkInTime("09:00")
+                .checkOutTime("10:00")
+                .breakMinutes(0)
+                .details(List.of(DailyLogDetailRequest.builder().projectId(99L).taskId(1L).effortMinutes(60).build()))
+                .build()))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(be.getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR);
+                });
+    }
+
+    @Test
+    void updateDailyLog_preservingRemovedOrInactiveExistingProject_shouldSucceed() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(staff);
+        LocalDate today = LocalDate.now(APP_ZONE);
+        DailyLog existingLog = DailyLog.builder()
+                .dailyId(70L)
+                .userId(staff.userId())
+                .workDate(today)
+                .build();
+        Project removedProject = Project.builder()
+                .projectId(50L)
+                .projectCode("OLD-PRJ")
+                .projectName("Old Project")
+                .isActive(false)
+                .build();
+        DailyLogDetail existingDetail = DailyLogDetail.builder()
+                .logDetailId(701L)
+                .dailyId(70L)
+                .project(removedProject)
+                .effortMinutes(480)
+                .build();
+
+        when(dailyLogRepository.findByDailyIdAndDeletedAtIsNull(70L)).thenReturn(Optional.of(existingLog));
+        when(dailyLogDetailRepository.findByDailyIdAndDeletedAtIsNullOrderByLogDetailIdAsc(70L))
+                .thenReturn(List.of(existingDetail));
+        when(projectMemberRepository.findByIdUserIdAndDeletedAtIsNull(staff.userId())).thenReturn(List.of());
+        when(projectRepository.findByProjectIdInAndDeletedAtIsNull(anyCollection()))
+                .thenReturn(List.of(removedProject));
+        when(taskRepository.findByTaskIdInAndDeletedAtIsNull(anyCollection()))
+                .thenReturn(List.of(Task.builder().taskId(1L).taskCode("10").taskName("Design").departmentId(1).build()));
+        when(dailyLogRepository.save(any(DailyLog.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(dailyLogDetailRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        DailyLogSaveResponse res = dailyLogService.updateDailyLog(70L, UpdateDailyLogRequest.builder()
+                .checkInTime("09:00")
+                .checkOutTime("18:00")
+                .breakMinutes(60)
+                .details(List.of(DailyLogDetailRequest.builder().projectId(50L).taskId(1L).effortMinutes(480).build()))
+                .build());
+
+        assertThat(res.getDailyId()).isEqualTo(70L);
+        assertThat(res.getActualMinutes()).isEqualTo(480);
+    }
+
+    @Test
+    void updateDailyLog_addingNewRemovedProjectNotInExistingRecord_shouldThrow400ValidationError() {
+        when(currentUserProvider.getCurrentUser()).thenReturn(staff);
+        LocalDate today = LocalDate.now(APP_ZONE);
+        DailyLog existingLog = DailyLog.builder()
+                .dailyId(71L)
+                .userId(staff.userId())
+                .workDate(today)
+                .build();
+        Project originalProject = Project.builder()
+                .projectId(10L)
+                .projectCode("PRJ-01")
+                .projectName("Project A")
+                .isActive(true)
+                .build();
+        Project removedOtherProject = Project.builder()
+                .projectId(50L)
+                .projectCode("OLD-PRJ")
+                .projectName("Old Project")
+                .isActive(true)
+                .build();
+        DailyLogDetail existingDetail = DailyLogDetail.builder()
+                .logDetailId(711L)
+                .dailyId(71L)
+                .project(originalProject)
+                .effortMinutes(480)
+                .build();
+
+        when(dailyLogRepository.findByDailyIdAndDeletedAtIsNull(71L)).thenReturn(Optional.of(existingLog));
+        when(dailyLogDetailRepository.findByDailyIdAndDeletedAtIsNullOrderByLogDetailIdAsc(71L))
+                .thenReturn(List.of(existingDetail));
+        when(projectMemberRepository.findByIdUserIdAndDeletedAtIsNull(staff.userId()))
+                .thenReturn(List.of(ProjectMember.builder().id(new ProjectMemberId(10L, staff.userId())).build()));
+        when(projectRepository.findByProjectIdInAndDeletedAtIsNull(anyCollection()))
+                .thenReturn(List.of(removedOtherProject));
+
+        assertThatThrownBy(() -> dailyLogService.updateDailyLog(71L, UpdateDailyLogRequest.builder()
+                .checkInTime("09:00")
+                .checkOutTime("18:00")
+                .breakMinutes(60)
+                .details(List.of(DailyLogDetailRequest.builder().projectId(50L).taskId(1L).effortMinutes(480).build()))
+                .build()))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(be.getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR);
                 });
     }
 }

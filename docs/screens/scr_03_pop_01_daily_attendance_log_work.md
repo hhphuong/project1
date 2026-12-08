@@ -72,18 +72,28 @@
 - Cạnh tiêu đề `作業詳細` luôn hiển thị dòng chú thích rõ ràng: **`※ 1件以上・最大20件まで入力してください`**.
 - **Trạng thái mặc định của dòng Task mới** (khi vừa mở `POP-01` hoặc khi bấm `+ 行を追加` trên `POP-01` / `SCR-03`):
   - `プロジェクト*`: để trống, hiển thị placeholder **`選択してください`** màu xám.
-  - `作業*`: để trống, hiển thị placeholder **`選択してください`** màu xám.
+  - `作業*`: mặc định bị khóa (**`disabled`**) và hiển thị placeholder **`プロジェクトを先に選択`** cho đến khi người dùng chọn `プロジェクト*` trước.
   - `時間*`: chọn từ `0` đến `24` (mặc định `0` hiển thị màu xám placeholder; `> 0` hiển thị chữ đậm).
   - `分*`: chọn `{0, 10, 20, 30, 40, 50}` (mặc định `0` hiển thị màu xám placeholder; `> 0` hiển thị chữ đậm).
   - Viền và mũi tên của tất cả ô `<select>` luôn hiển thị rõ nét.
+- **Quy tắc liên động `プロジェクト*` → `作業*` (Dự án chung `COMMON` ↔ Công việc chung):**
+  - Khi chọn dự án chung (`projectCode = 'COMMON'`, VD: `社内共通`) -> dropdown `作業*` mở khóa và **chỉ hiển thị** các công việc chung toàn công ty (`department_id IS NULL` / `isCommon = true`, VD: `91 朝礼`, `92 社内連絡`, `93 清掃`).
+  - Khi chọn dự án thường (`projectCode != 'COMMON'`) -> dropdown `作業*` mở khóa và **chỉ hiển thị** các công việc thuộc phòng ban user trực thuộc (`isCommon = false`).
+  - Khi đổi `プロジェクト*` trên cùng 1 dòng -> nếu `作業*` đang chọn không còn khớp nhóm mới thì tự động reset `作業*` về trống.
+- **Quy tắc giữ dự án đã rời / đã kết thúc trên `SCR-03` (`BR-16`):**
+  - Trên `SCR-03`, với các dòng công việc đã tồn tại từ trước trong ngày mà user đã bị gỡ khỏi dự án (`離脱`) hoặc dự án đã kết thúc (`is_active = false`), dropdown `プロジェクト*` của **riêng dòng cũ đó** vẫn hiển thị **nguyên tên dự án** (lấy từ `API-05`) để user có thể giữ nguyên khi cập nhật ngày cũ.
+  - Các dòng khác và dòng mới thêm (`+ 行を追加`) chỉ hiển thị danh sách dự án đang tham gia và đang hoạt động (`API-12`).
 - **Thao tác dòng:**
   - Nút `+ 行を追加` bị disable khi đã đạt tối đa **20 dòng**.
   - Nút xóa dòng (`×`) bị disable khi chỉ còn duy nhất **1 dòng**.
 - **Badge `合計時間`:** Đặt ở góc dưới bên phải bảng Task, đổi sang nền đỏ cảnh báo nếu tổng thời lượng các dòng Task chưa khớp với thời gian làm việc thực tế $T$.
 
-### 3.4. Hiển thị lỗi & Popup xác nhận hủy thay đổi (`isDirty`)
+### 3.4. Hiển thị lỗi, Nút lưu & Popup xác nhận hủy thay đổi (`isDirty`)
+- **Nút hành động ở footer:**
+  - Trên `POP-01` (tạo mới): cụm nút **`キャンセル`** / **`登録`**.
+  - Trên `SCR-03` (chỉnh sửa — áp dụng cho cả 2 đường đi vào màn hình): cụm nút **`キャンセル`** / **`更新`**.
 - **Vị trí hiển thị lỗi:**
-  - **Lỗi kiểm tra nhập liệu / nghiệp vụ** (thiếu trường, lệch tổng giờ Gokei, trùng ngày `409`, tháng khóa sổ `422`...): hiển thị tại **thanh báo lỗi cố định ngay phía trên cụm nút `キャンセル` / `登録`** (nằm ngoài vùng cuộn của modal để người dùng luôn nhìn thấy ngay lập tức mà không cần cuộn lên đầu).
+  - **Lỗi kiểm tra nhập liệu / nghiệp vụ** (thiếu trường, lệch tổng giờ Gokei, trùng ngày `409`, tháng khóa sổ `422`...): hiển thị tại **thanh báo lỗi cố định ngay phía trên cụm nút `キャンセル` / `登録` (hoặc `更新`)** (nằm ngoài vùng cuộn của modal để người dùng luôn nhìn thấy ngay lập tức mà không cần cuộn lên đầu).
   - **Lỗi hệ thống / phân quyền / hết phiên** (`401`, `403`, `404`, `500`): hiển thị bằng Toast `notifyError(...)` góc dưới bên phải đồng nhất toàn hệ thống.
   - **Tự động ẩn lỗi:** Ngay khi người dùng thay đổi bất kỳ dữ liệu nào trên form, thanh thông báo lỗi tự động biến mất.
 - **Xác nhận hủy khi có thay đổi dữ liệu (`isDirty`):**
@@ -109,10 +119,10 @@
 - **Thời gian tăng ca (`BR-04` – `残業時間`):** $\text{overtimeMinutes} = \max(T - 480, 0)$ *(áp dụng giống nhau cho ngày thường, cuối tuần, ngày lễ và ngày nghỉ công ty)*.
 - **Tổng thời gian thực tế (`BR-05`):** $\text{actualMinutes} = \text{regularMinutes} + \text{overtimeMinutes} = T$.
 
-### 4.2. Danh sách kiểm tra hợp lệ khi nhấn `登録`
+### 4.2. Danh sách kiểm tra hợp lệ khi nhấn `登録` (`POP-01`) / `更新` (`SCR-03`)
 1. **`対象日` bắt buộc (`POP-01`):** Chưa chọn ngày -> `対象日を選択してください。`.
 2. **Cấm ngày tương lai (`BR-14`):** `workDate > today` -> `422 FUTURE_DATE_NOT_ALLOWED` (`未来の日付は登録できません。`).
-3. **Khóa sổ tháng (`BR-14`):** Quá `23:59:59` ngày `01` của tháng kế tiếp -> `422 MONTH_LOCKED` (`この月は締め切り済みのため登録できません。` / `修正できません。`). Trên `SCR-03`, nếu `isLocked == true` thì toàn bộ ô nhập và nút `登録` bị khóa kèm cảnh báo chỉ xem.
+3. **Khóa sổ tháng (`BR-14`):** Quá `23:59:59` ngày `01` của tháng kế tiếp -> `422 MONTH_LOCKED` (`この月は締め切り済みのため登録できません。` / `修正できません。`). Trên `SCR-03`, nếu `isLocked == true` thì toàn bộ ô nhập và nút `更新` bị khóa kèm cảnh báo chỉ xem.
 4. **Trùng ngày khi tạo mới (`API-07`):** Đã tồn tại bản ghi active của `(userId, workDate)` -> `409 DUPLICATE_WORK_DATE` (`この日付は既に登録済みです。勤怠一覧の「修正」から編集してください。`).
 5. **Ràng buộc `休憩時間` (`BR-01, BR-02`):**
    - Để trống -> `休憩時間を入力してください。`
@@ -120,7 +130,13 @@
    - `>= shiftMinutes` -> `休憩時間は勤務時間より短く入力してください。`
 6. **Ràng buộc danh sách công việc (`BR-06, BR-12, BR-13, BR-16`):**
    - Số dòng: `1 <= details.size() <= 20`. Nếu tất cả các dòng đều đang để trống hoàn toàn -> báo `作業詳細を1件以上入力してください。`.
-   - Từng dòng phải chọn đủ `projectId` (dự án active mà user tham gia) và `taskId` (task thuộc phòng ban user hoặc task chung) -> thiếu báo `N行目のプロジェクトと作業を選択してください。`.
+   - Từng dòng phải chọn đủ `projectId` và `taskId` -> thiếu báo `N行目のプロジェクトと作業を選択してください。`.
+   - **Kiểm tra thành viên & trạng thái dự án (`BR-16`):**
+     - Khi tạo mới (`API-07`): chỉ chấp nhận `projectId` đang hoạt động (`is_active = true`) mà user đang là thành viên active.
+     - Khi chỉnh sửa (`API-08`): chấp nhận `(dự án đang tham gia & đang hoạt động) ∪ (các projectId đã có sẵn trong bản ghi dailyId trước khi sửa)`. Gắn mới dự án đã rời / đã kết thúc -> `400 VALIDATION_ERROR`.
+   - **Kiểm tra cặp Dự án chung `COMMON` ↔ Công việc chung:**
+     - Nếu `projectCode == 'COMMON'` thì bắt buộc `task.departmentId == null` (`isCommon = true`), sai -> FE báo `N行目の共通プロジェクトには共通作業を選択してください。`, BE trả `400 VALIDATION_ERROR`.
+     - Nếu `projectCode != 'COMMON'` thì bắt buộc `task.departmentId == currentUser.departmentId` (`isCommon = false`), sai -> FE báo `N行目の通常プロジェクトには部門作業を選択してください。`, BE trả `400 VALIDATION_ERROR`.
    - Thời lượng mỗi dòng Task: **`10 <= effortMinutes <= 1440`** (`0:10` đến tối đa **`24:00`**) và chia hết cho `10` -> sai báo `N行目の作業時間は0:10〜24:00（10分単位）で入力してください。`.
 7. **Đối chiếu tổng thời gian công việc (`BR-07` – Gokei Check):**
    - Bắt buộc $\sum \text{details[].effortMinutes} == T$. Nếu lệch -> BE trả `400 EFFORT_MISMATCH`, FE hiển thị rõ `作業時間合計（X:XX）が実労働時間（Y:YY）と一致しません。` và chặn lưu.
