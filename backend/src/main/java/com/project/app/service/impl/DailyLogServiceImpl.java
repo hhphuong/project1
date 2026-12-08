@@ -56,6 +56,7 @@ import java.util.stream.Collectors;
 public class DailyLogServiceImpl implements DailyLogService {
 
     private static final ZoneId APP_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    private static final String COMMON_PROJECT_CODE = "COMMON";
     private static final Pattern MONTH_PATTERN = Pattern.compile("^\\d{4}-\\d{2}$");
     private static final Pattern DATE_PATTERN = Pattern.compile("^\\d{4}-\\d{2}-\\d{2}$");
     private static final Pattern TIME_PATTERN = Pattern.compile("^([01]\\d|2[0-3]):(00|10|20|30|40|50)$");
@@ -249,7 +250,7 @@ public class DailyLogServiceImpl implements DailyLogService {
         ComputedShift shift = computeAndValidateShift(
                 workDate, request.getCheckInTime(), request.getCheckOutTime(), request.getBreakMinutes());
 
-        validateDetails(request.getDetails(), shift.actualMinutes(), currentUser);
+        validateDetails(request.getDetails(), shift.actualMinutes(), currentUser, Set.of());
 
         DailyLog dailyLog = DailyLog.builder()
                 .userId(currentUser.userId())
@@ -302,15 +303,19 @@ public class DailyLogServiceImpl implements DailyLogService {
         ComputedShift shift = computeAndValidateShift(
                 workDate, request.getCheckInTime(), request.getCheckOutTime(), request.getBreakMinutes());
 
-        validateDetails(request.getDetails(), shift.actualMinutes(), currentUser);
+        List<DailyLogDetail> existingDetails = dailyLogDetailRepository
+                .findByDailyIdAndDeletedAtIsNullOrderByLogDetailIdAsc(dailyId);
+        Set<Long> existingProjectIds = existingDetails.stream()
+                .map(d -> d.getProject().getProjectId())
+                .collect(Collectors.toSet());
+
+        validateDetails(request.getDetails(), shift.actualMinutes(), currentUser, existingProjectIds);
 
         dailyLog.setCheckInTime(shift.checkInDateTime());
         dailyLog.setCheckOutTime(shift.checkOutDateTime());
         dailyLog.setBreakMinutes(shift.effectiveBreakMinutes());
         dailyLogRepository.save(dailyLog);
 
-        List<DailyLogDetail> existingDetails = dailyLogDetailRepository
-                .findByDailyIdAndDeletedAtIsNullOrderByLogDetailIdAsc(dailyId);
         for (DailyLogDetail existing : existingDetails) {
             existing.softDelete();
         }
@@ -402,7 +407,10 @@ public class DailyLogServiceImpl implements DailyLogService {
     }
 
     private void validateDetails(
-            List<DailyLogDetailRequest> details, int expectedActualMinutes, CurrentUser currentUser) {
+            List<DailyLogDetailRequest> details,
+            int expectedActualMinutes,
+            CurrentUser currentUser,
+            Set<Long> allowedExistingProjectIds) {
         if (details == null || details.isEmpty() || details.size() > MAX_DETAIL_ROWS) {
             throw new BusinessException(
                     HttpStatus.BAD_REQUEST,
@@ -445,20 +453,25 @@ public class DailyLogServiceImpl implements DailyLogService {
                             + expectedActualMinutes + " min)");
         }
 
-        // Validate projects: active & user is a member
+        // Validate projects: active & user is a member, OR preserved from existing record when updating (BR-16)
         Set<Long> memberProjectIds = projectMemberRepository
                 .findByIdUserIdAndDeletedAtIsNull(currentUser.userId())
                 .stream()
                 .map(pm -> pm.getId().getProjectId())
                 .collect(Collectors.toSet());
-        Map<Long, Project> activeProjects = projectRepository
+        Map<Long, Project> foundProjects = projectRepository
                 .findByProjectIdInAndDeletedAtIsNull(requestedProjectIds)
                 .stream()
-                .filter(p -> Boolean.TRUE.equals(p.getIsActive()))
                 .collect(Collectors.toMap(Project::getProjectId, p -> p));
 
         for (Long projectId : requestedProjectIds) {
-            if (!memberProjectIds.contains(projectId) || !activeProjects.containsKey(projectId)) {
+            Project project = foundProjects.get(projectId);
+            boolean isActiveMemberProject = project != null
+                    && Boolean.TRUE.equals(project.getIsActive())
+                    && memberProjectIds.contains(projectId);
+            boolean isPreservedExistingProject = project != null
+                    && allowedExistingProjectIds.contains(projectId);
+            if (!isActiveMemberProject && !isPreservedExistingProject) {
                 throw new BusinessException(
                         HttpStatus.BAD_REQUEST,
                         ErrorCode.VALIDATION_ERROR,
@@ -485,6 +498,28 @@ public class DailyLogServiceImpl implements DailyLogService {
                         HttpStatus.BAD_REQUEST,
                         ErrorCode.VALIDATION_ERROR,
                         "Task " + taskId + " does not belong to user's department");
+            }
+        }
+
+        // Validate pairing between COMMON project and common tasks (departmentId == null)
+        for (DailyLogDetailRequest item : details) {
+            Project project = foundProjects.get(item.getProjectId());
+            Task task = tasksById.get(item.getTaskId());
+            boolean isCommonProject = project != null
+                    && COMMON_PROJECT_CODE.equalsIgnoreCase(project.getProjectCode());
+            boolean isCommonTask = task != null && task.getDepartmentId() == null;
+
+            if (isCommonProject && !isCommonTask) {
+                throw new BusinessException(
+                        HttpStatus.BAD_REQUEST,
+                        ErrorCode.VALIDATION_ERROR,
+                        "Common project only allows common tasks");
+            }
+            if (!isCommonProject && isCommonTask) {
+                throw new BusinessException(
+                        HttpStatus.BAD_REQUEST,
+                        ErrorCode.VALIDATION_ERROR,
+                        "Common tasks can only be logged under the COMMON project");
             }
         }
     }
