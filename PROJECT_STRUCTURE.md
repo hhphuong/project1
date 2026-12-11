@@ -1,6 +1,6 @@
 # Cấu trúc Dự án & Quy ước Code (Project Structure & Conventions)
 
-Tài liệu này mô tả chi tiết cách phân chia thư mục, trách nhiệm của từng tầng (layer), quy ước đặt tên và hướng dẫn thêm tính năng mới theo chuẩn của dự án mẫu.
+Tài liệu này mô tả cấu trúc thư mục, trách nhiệm từng tầng (layer) và quy ước kỹ thuật của hệ thống **Attendance Management System (AMS – 勤怠管理システム)**.
 
 ---
 
@@ -9,11 +9,13 @@ Tài liệu này mô tả chi tiết cách phân chia thư mục, trách nhiệm
 ```text
 project1/
 ├── .gitignore
-├── docker-compose.yml              # Khởi chạy MySQL 8.0 nhanh bằng Docker
-├── README.md                       # Hướng dẫn setup và chạy dự án
-├── PROJECT_STRUCTURE.md            # Tài liệu phân chia code & quy ước (file này)
+├── AGENTS.md                         # Quy tắc chung & phạm vi dự án
+├── CLAUDE.md                         # Ngữ cảnh dự án cho Claude Code
+├── README.md                         # Hướng dẫn setup và chạy dự án
+├── PROJECT_STRUCTURE.md              # Tài liệu cấu trúc & quy ước (file này)
+├── docs/                             # Đặc tả API, Design System, DB và màn hình SCR-01 ~ POP-06
 │
-├── backend/                        # Mã nguồn Java 21 + Spring Boot 3.3.5
+├── backend/                          # Mã nguồn Java 21 + Spring Boot 3.3.5
 │   ├── .env.example
 │   ├── pom.xml
 │   └── src/
@@ -21,43 +23,31 @@ project1/
 │       │   ├── java/com/project/app/
 │       │   │   ├── Application.java
 │       │   │   ├── common/
-│       │   │   │   ├── exception/
-│       │   │   │   │   ├── GlobalExceptionHandler.java
-│       │   │   │   │   └── ResourceNotFoundException.java
-│       │   │   │   └── response/
-│       │   │   │       └── ApiResponse.java
-│       │   │   ├── config/
-│       │   │   │   ├── CorsConfig.java
-│       │   │   │   └── JpaAuditingConfig.java
-│       │   │   ├── controller/
-│       │   │   │   └── ProductController.java
+│       │   │   │   ├── exception/    # BusinessException, ErrorCode, GlobalExceptionHandler, ResourceNotFoundException
+│       │   │   │   └── response/     # ApiResponse, PageMeta
+│       │   │   ├── config/           # CorsConfig, JpaAuditingConfig, SecurityConfig
+│       │   │   ├── controller/       # AuthController, DailyLogController, MasterTaskController, ProjectController, ReportController, UserController
 │       │   │   ├── dto/
-│       │   │   │   ├── request/
-│       │   │   │   │   └── ProductRequest.java
-│       │   │   │   └── response/
-│       │   │   │       └── ProductResponse.java
-│       │   │   ├── entity/
-│       │   │   │   ├── BaseEntity.java
-│       │   │   │   └── Product.java
-│       │   │   ├── mapper/
-│       │   │   │   └── ProductMapper.java
-│       │   │   ├── repository/
-│       │   │   │   └── ProductRepository.java
-│       │   │   └── service/
-│       │   │       ├── ProductService.java
-│       │   │       └── impl/
-│       │   │           └── ProductServiceImpl.java
+│       │   │   │   ├── request/      # CreateDailyLogRequest, UpdateDailyLogRequest, CreateProjectRequest, ...
+│       │   │   │   └── response/     # LoginResponse, DailyLogListResponse, ProjectDetailResponse, ManHoursItemResponse, ...
+│       │   │   ├── entity/           # BaseEntity, DailyLog, DailyLogDetail, Department, Holiday, Project, ProjectMember, ProjectMemberId, Task, User
+│       │   │   ├── mapper/           # AuthMapper, DailyLogMapper, ProjectMapper, ReportFilterMapper, UserMapper
+│       │   │   ├── repository/       # JpaRepository + repository/projection/ (ManHoursAggregationProjection)
+│       │   │   ├── security/         # CurrentUser, CurrentUserProvider, JwtAuthenticationFilter, JwtTokenProvider, Role, UserPrincipal, ...
+│       │   │   └── service/          # AuthService, DailyLogService, ManHoursReportService, MasterTaskService, ProjectService, ReportFilterService, UserService + impl/
 │       │   └── resources/
 │       │       ├── application.yml
 │       │       ├── application-dev.yml
 │       │       └── db/
-│       │           └── init.sql
+│       │           ├── Database_attendance.sql
+│       │           ├── Database_SampleTest.sql
+│       │           └── migration_01_add_holiday_type.sql
 │       └── test/
 │           └── java/com/project/app/
-│               └── service/
-│                   └── ProductServiceImplTest.java
+│               ├── security/         # JwtTokenProviderTest
+│               └── service/          # AuthServiceImplTest, DailyLogCreateUpdateServiceTest, DailyLogServiceImplTest, ManHoursReportServiceImplTest, ProjectServiceImplTest, ReportFilterServiceImplTest, UserServiceImplTest
 │
-└── frontend/                       # Mã nguồn Vue 3 + Vite + TypeScript
+└── frontend/                         # Mã nguồn Vue 3.5 + Vite 5.4 + TypeScript 5.6
     ├── .env.development
     ├── .env.example
     ├── .prettierrc
@@ -71,30 +61,19 @@ project1/
     └── src/
         ├── App.vue
         ├── main.ts
-        ├── api/
-        │   ├── axiosClient.ts
-        │   └── productApi.ts
-        ├── assets/
-        │   └── styles/
-        │       └── main.css
+        ├── api/                      # axiosClient.ts, attendanceApi.ts, authApi.ts, projectApi.ts, reportApi.ts
+        ├── assets/styles/main.css    # Design tokens (CSS Variables) và utility styles dùng chung
         ├── components/
-        │   ├── common/
-        │   │   └── BaseButton.vue
-        │   └── product/
-        │       ├── ProductForm.vue
-        │       └── ProductTable.vue
-        ├── composables/
-        │   └── useNotification.ts
-        ├── router/
-        │   └── index.ts
-        ├── stores/
-        │   └── productStore.ts
-        ├── types/
-        │   ├── api.ts
-        │   └── product.ts
-        └── views/
-            ├── HomeView.vue
-            └── ProductListView.vue
+        │   ├── attendance/           # AccountSearchSelect, AttendanceDetailModal, DailyLogModal, DatePickerPopup, EmployeeAttendanceDetailModal, MonthPickerPopover
+        │   ├── common/               # AppHeader, AppSidebar, BaseButton, BasePagination
+        │   ├── project/              # AddMemberModal, MemberSearchSelect, ProjectCard, ProjectDetailModal, ProjectFormModal, ProjectSearchCombobox
+        │   └── report/               # CsvExportConfirmModal, ReportFilterSelect
+        ├── composables/              # useCurrentUser.ts, useNotification.ts
+        ├── router/index.ts           # Định nghĩa route + navigation guard (auth & role)
+        ├── stores/                   # authStore.ts, managerAttendanceStore.ts, projectStore.ts
+        ├── types/                    # api.ts, attendance.ts, auth.ts, project.ts, report.ts
+        ├── utils/                    # attendanceTime.ts
+        └── views/                    # LoginView, AttendanceListView, DailyLogEditView, ProjectListView, ManagerAttendanceView, ManHoursReportView
 ```
 
 ---
@@ -108,49 +87,53 @@ Backend áp dụng mô hình **Layered Architecture** (Phân tầng theo trách 
 Client (Vue 3)
   │
   ▼
-Controller  ──(nhận ProductRequest, validate @Valid, trả về ApiResponse)
+Security Filter (JwtAuthenticationFilter)
   │
   ▼
-Service     ──(xử lý business logic, transaction @Transactional)
+Controller  ──(nhận Request DTO, validate @Valid, trả về ApiResponse<T>)
+  │
+  ▼
+Service     ──(xử lý business logic BR-01 ~ BR-16, quản lý @Transactional)
   │
   ▼
 Mapper      ──(chuyển đổi giữa Request DTO <-> Entity <-> Response DTO)
   │
   ▼
-Repository  ──(giao tiếp Database qua Spring Data JPA)
+Repository  ──(giao tiếp Database qua Spring Data JPA, lọc deleted_at IS NULL)
   │
   ▼
-MySQL Database
+MySQL Database (attendance_db)
 ```
 
 ### Vai trò từng package trong `com.project.app`
 
 | Package | Trách nhiệm | Quy tắc |
 | :--- | :--- | :--- |
-| `controller` | Tiếp nhận HTTP Request, định nghĩa REST endpoints, validate đầu vào (`@Valid`) và trả về `ResponseEntity<ApiResponse<T>>`. | **Không** viết logic nghiệp vụ hoặc gọi trực tiếp `Repository` trong Controller. |
-| `service` & `service.impl` | Khai báo interface nghiệp vụ (`ProductService`) và cài đặt logic (`ProductServiceImpl`). Quản lý transaction (`@Transactional`). | Đặt `@Transactional(readOnly = true)` ở class và `@Transactional` cho các method ghi dữ liệu. |
-| `repository` | Giao tiếp DB bằng `JpaRepository`. Chỉ chứa các query liên quan đến Entity tương ứng. | Trả về `Optional` hoặc `List`/`Page`, không ném HTTP exception tại đây. |
-| `entity` | Ánh xạ bảng trong MySQL (`@Entity`). Mọi entity kế thừa `BaseEntity` để tự động có `id`, `createdAt`, `updatedAt`. | **Không** trả trực tiếp `Entity` ra API response. |
-| `dto.request` / `dto.response` | Tách biệt dữ liệu đầu vào (có annotation Validation) và dữ liệu đầu ra. | Luôn dùng DTO để giao tiếp với Controller. |
+| `controller` | Tiếp nhận HTTP Request, định nghĩa REST endpoints (`/api/v1/...`), validate đầu vào (`@Valid`) và trả về `ResponseEntity<ApiResponse<T>>`. | **Không** viết logic nghiệp vụ hoặc gọi trực tiếp `Repository` trong Controller. |
+| `service` & `service.impl` | Khai báo interface nghiệp vụ (`DailyLogService`, `ProjectService`, ...) và cài đặt logic, kiểm tra `BR-xx`, phân quyền và transaction (`@Transactional`). | Đặt `@Transactional(readOnly = true)` ở thao tác đọc và `@Transactional` cho các method ghi dữ liệu. |
+| `repository` | Giao tiếp DB bằng `JpaRepository` và Projection (`ManHoursAggregationProjection`). | Mọi truy vấn dữ liệu bảng có soft delete đều phải lọc `deleted_at IS NULL`. |
+| `entity` | Ánh xạ 8 bảng trong MySQL `attendance_db` (`@Entity`). Kế thừa `BaseEntity` (`createdAt`, `updatedAt`, `deletedAt`). | **Không** trả trực tiếp `Entity` ra API response. |
+| `dto.request` / `dto.response` | Tách biệt dữ liệu đầu vào (Validation) và dữ liệu đầu ra. | Luôn dùng DTO để giao tiếp với Controller. |
 | `mapper` | Chuyển đổi dữ liệu giữa `DTO` và `Entity`. | Tập trung mapping tại đây để Service gọn gàng. |
-| `common.response` | Chứa `ApiResponse<T>` chuẩn hóa format JSON trả về cho toàn bộ hệ thống. | Mọi endpoint đều bọc dữ liệu trong `ApiResponse`. |
-| `common.exception` | Chứa Custom Exception (`ResourceNotFoundException`) và `GlobalExceptionHandler` (`@RestControllerAdvice`). | Ném exception ở Service, không `try/catch` tràn lan ở Controller. |
-| `config` | Cấu hình chung như `CorsConfig`, `JpaAuditingConfig`. | Tách riêng các cấu hình Spring Boot. |
+| `security` | Xử lý JWT (`JwtTokenProvider`, `JwtAuthenticationFilter`), thông tin user hiện tại (`CurrentUserProvider`, `UserPrincipal`), chuẩn hóa role `STAFF` / `MANAGER`. | Mọi role trả về API & JWT phải viết hoa (`STAFF` / `MANAGER`). |
+| `common.response` | Chứa `ApiResponse<T>` và `PageMeta` chuẩn hóa JSON trả về cho toàn bộ hệ thống. | Mọi endpoint JSON đều bọc dữ liệu trong `ApiResponse`. |
+| `common.exception` | Chứa `BusinessException`, `ErrorCode`, `ResourceNotFoundException` và `GlobalExceptionHandler`. | Ném exception chuẩn `ErrorCode`, không `try/catch` tràn lan ở Controller. |
+| `config` | Cấu hình chung: `CorsConfig`, `JpaAuditingConfig`, `SecurityConfig`. | Giữ tách biệt khỏi logic nghiệp vụ. |
 
 ---
 
 ## 3. Kiến trúc Frontend (`frontend/`)
 
-Frontend sử dụng **Vue 3 Composition API** kết hợp **TypeScript**, **Pinia** và **Axios**.
+Frontend sử dụng **Vue 3 Composition API** (`<script setup lang="ts">`) kết hợp **TypeScript**, **Pinia**, **Vue Router** và **Axios**.
 
 ### Luồng dữ liệu (Data Flow)
 ```text
-View (ProductListView.vue)
-  ├── render UI bằng Components (ProductTable, ProductForm, BaseButton)
-  ├── gọi Store (useProductStore)
+View (VD: AttendanceListView.vue, ProjectListView.vue)
+  ├── render UI bằng Components dùng chung & theo module (BaseButton, BasePagination, Modal...)
+  ├── đọc/ghi state qua Store hoặc API Module (authStore, projectStore, attendanceApi...)
   │      │
   │      ▼
-  │   API Module (productApi.ts) ──► axiosClient.ts ──► Backend REST API
+  │   API Module (attendanceApi.ts, projectApi.ts...) ──► axiosClient.ts ──► Backend REST API
   │
   └── hiển thị thông báo qua Composable (useNotification)
 ```
@@ -159,55 +142,33 @@ View (ProductListView.vue)
 
 | Thư mục | Trách nhiệm | Quy ước |
 | :--- | :--- | :--- |
-| `views/` | Các trang chính gắn trực tiếp với route trong Vue Router (ví dụ: `HomeView.vue`, `ProductListView.vue`). | Chỉ điều phối dữ liệu từ Store/Composable xuống các Component con. |
-| `components/common/` | UI component dùng chung toàn dự án (`BaseButton.vue`, Modal, Input...). | Đặt tiền tố `Base...` (ví dụ `BaseButton.vue`). |
-| `components/<feature>/` | Component chuyên biệt cho từng nghiệp vụ (`ProductForm.vue`, `ProductTable.vue`). | Tổ chức theo thư mục feature để tránh phình to thư mục gốc. |
-| `stores/` | Quản lý state tập trung bằng Pinia (`productStore.ts` -> `useProductStore`). | Dùng Setup Store syntax (`defineStore('name', () => { ... })`). |
-| `api/` | Chứa `axiosClient.ts` (cấu hình base URL, timeout, interceptor xử lý lỗi) và các file gọi API theo từng module (`productApi.ts`). | Component/View **không** gọi `axios` trực tiếp, phải đi qua `api/` (hoặc `stores/`). |
-| `composables/` | Tái sử dụng logic reactive (`useNotification.ts`). | Đặt tên bắt đầu bằng `use...`. |
-| `types/` | Khai báo TypeScript interface/type dùng chung (`api.ts`, `product.ts`). | Đồng bộ kiểu dữ liệu với DTO của Backend. |
-| `router/` | Cấu hình route, lazy loading cho các View. | Sử dụng `() => import('@/views/...')` cho các trang chức năng. |
-| `assets/` | CSS toàn cục, biến màu (`--color-*`), hình ảnh, font chữ. | Dùng CSS variables trong `main.css` để thống nhất giao diện. |
+| `views/` | Các màn hình chính gắn với route trong Vue Router (`LoginView.vue`, `AttendanceListView.vue`, `DailyLogEditView.vue`, `ProjectListView.vue`, `ManagerAttendanceView.vue`, `ManHoursReportView.vue`). | Điều phối dữ liệu từ Store/API xuống các Component con. |
+| `components/common/` | UI component dùng chung toàn dự án (`AppHeader.vue`, `AppSidebar.vue`, `BaseButton.vue`, `BasePagination.vue`). | Tái sử dụng tối đa giữa các màn hình. |
+| `components/<feature>/` | Component chuyên biệt theo nghiệp vụ: `attendance/`, `project/`, `report/`. | Tổ chức theo feature để dễ bảo trì. |
+| `stores/` | Quản lý state tập trung bằng Pinia (`authStore.ts`, `projectStore.ts`, `managerAttendanceStore.ts`). | Dùng Setup Store syntax (`defineStore('name', () => { ... })`). |
+| `api/` | Chứa `axiosClient.ts` (base URL, JWT interceptor, chuẩn hóa `ApiClientError`) và các module API (`authApi.ts`, `attendanceApi.ts`, `projectApi.ts`, `reportApi.ts`). | Component/View **không** gọi `axios` trực tiếp, luôn đi qua `api/`. |
+| `composables/` | Logic dùng chung (`useNotification.ts`, `useCurrentUser.ts`). | Đặt tên bắt đầu bằng `use...`. |
+| `types/` | Khai báo TypeScript interface/type dùng chung (`api.ts`, `auth.ts`, `attendance.ts`, `project.ts`, `report.ts`). | Đồng bộ kiểu dữ liệu với DTO của Backend. |
+| `utils/` | Hàm tiện ích thuần (`attendanceTime.ts`). | Dùng cho tính toán/định dạng giờ, không chứa side-effect UI. |
+| `router/` | Cấu hình route, meta role (`STAFF`, `MANAGER`), navigation guard kiểm tra phiên đăng nhập. | Dùng lazy loading `() => import('@/views/...')`. |
+| `assets/styles/` | Design System tập trung trong `main.css` (CSS Variables `--color-*`, `--radius-*`, class `.card`, `.data-table`, `.badge`, `.form-input`). | Không dùng Tailwind CSS; dùng CSS Variables kết hợp `<style scoped>`. |
 
 ---
 
 ## 4. Quy ước Code (Coding Conventions)
 
 ### Backend (Java 21)
-1. **Đặt tên REST API:** Dùng danh từ số nhiều, kebab-case, có version: `/api/v1/products`, `/api/v1/order-items`.
+1. **Đặt tên REST API:** Dùng danh từ số nhiều, kebab-case, có version `/api/v1/...` (VD: `/api/v1/daily-logs`, `/api/v1/projects`, `/api/v1/reports/man-hours`).
 2. **Format Response chuẩn (`ApiResponse<T>`):**
    - Thành công: `{ "success": true, "message": "...", "data": ..., "timestamp": "..." }`
-   - Thất bại: `{ "success": false, "message": "...", "data": <chi tiết lỗi nếu có>, "timestamp": "..." }`
-3. **Constructor Injection:** Dùng `@RequiredArgsConstructor` của Lombok kết hợp biến `private final` (tránh `@Autowired` trên field).
-4. **Java 21:** Khuyến khích tận dụng các tính năng hiện đại của Java 21 (như `record` cho các DTO bất biến nếu phù hợp, pattern matching, `var` cho biến cục bộ rõ kiểu).
+   - Thất bại: `{ "success": false, "errorCode": "...", "message": "...", "data": ..., "timestamp": "..." }`
+3. **Constructor Injection:** Dùng `@RequiredArgsConstructor` của Lombok kết hợp field `private final`.
+4. **Java 21:** Tận dụng `record`, pattern matching và `var` hợp lý cho biến cục bộ.
 
 ### Frontend (Vue 3 + TypeScript)
-1. **Single File Component:** Luôn dùng `<script setup lang="ts">` và đặt `<script>` -> `<template>` -> `<style scoped>`.
+1. **Single File Component:** Luôn dùng `<script setup lang="ts">` theo thứ tự `<script>` → `<template>` → `<style scoped>`.
 2. **Đặt tên file:**
-   - Component & View: `PascalCase` (ví dụ `ProductTable.vue`, `ProductListView.vue`).
-   - API, Store, Type, Utility: `camelCase` (ví dụ `productApi.ts`, `productStore.ts`).
-   - Composable: `use` + `PascalCase` (ví dụ `useNotification.ts`).
-3. **TypeScript nghiêm ngặt:** Luôn khai báo kiểu cho `props`, `emits`, dữ liệu trả về từ API (`ApiResponse<Product>`), tránh dùng `any`.
-
----
-
-## 5. Hướng dẫn thêm một Module mới (dựa theo mẫu `Product`)
-
-Giả sử bạn cần làm thêm tính năng quản lý **Category** (Danh mục):
-
-### Phía Backend (`backend/src/main/java/com/project/app/`)
-1. `entity/Category.java`: Tạo entity kế thừa `BaseEntity`, khai báo `@Table(name = "categories")`.
-2. `repository/CategoryRepository.java`: Tạo interface kế thừa `JpaRepository<Category, Long>`.
-3. `dto/request/CategoryRequest.java` & `dto/response/CategoryResponse.java`: Tạo DTO + Validation annotations.
-4. `mapper/CategoryMapper.java`: Viết các hàm chuyển đổi `toEntity`, `toResponse`, `updateEntity`.
-5. `service/CategoryService.java` & `service/impl/CategoryServiceImpl.java`: Implement logic CRUD, dùng `ResourceNotFoundException` khi không tìm thấy ID.
-6. `controller/CategoryController.java`: Expose endpoints tại `/api/v1/categories`, trả về `ApiResponse<...>`.
-7. `src/test/.../CategoryServiceImplTest.java`: Viết unit test bằng JUnit 5 + Mockito.
-
-### Phía Frontend (`frontend/src/`)
-1. `types/category.ts`: Định nghĩa `Category` và `CategoryPayload`.
-2. `api/categoryApi.ts`: Gọi endpoint `/categories` thông qua `axiosClient`.
-3. `stores/categoryStore.ts`: Tạo Pinia store `useCategoryStore` quản lý danh sách, trạng thái `loading`, `error` và các action CRUD.
-4. `components/category/CategoryTable.vue` & `CategoryForm.vue`: Tạo UI hiển thị bảng và form nhập liệu.
-5. `views/CategoryListView.vue`: Ghép Table, Form, Store và `useNotification`.
-6. `router/index.ts` & `App.vue`: Khai báo route `/categories` và thêm link điều hướng trên menu.
+   - Component & View: `PascalCase` (VD: `DailyLogModal.vue`, `AttendanceListView.vue`).
+   - API, Store, Type, Utility: `camelCase` (VD: `attendanceApi.ts`, `projectStore.ts`, `attendanceTime.ts`).
+   - Composable: `use` + `PascalCase` (VD: `useNotification.ts`).
+3. **TypeScript nghiêm ngặt:** Khai báo kiểu rõ ràng cho `props`, `emits` và dữ liệu API (`ApiResponse<T>`), tránh dùng `any`.

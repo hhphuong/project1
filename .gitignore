@@ -24,6 +24,7 @@ backend/.mvn/
 backend/*.jar
 backend/*.war
 backend/*.log
+backend/src/main/resources/application-local.yml
 
 # Frontend (Node / Vite)
 frontend/node_modules/
